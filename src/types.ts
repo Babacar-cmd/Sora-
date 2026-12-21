@@ -1,0 +1,177 @@
+export interface AuthStatus {
+  authenticated: boolean;
+  mode: 'setup' | 'login';
+  passwordSource: 'env' | 'db' | 'none';
+}
+
+export interface Semester {
+  id: number;
+  code: string;
+  title: string;
+  academic_year: string;
+  description: string;
+  sort_order: number;
+  created_at: string;
+  ue_count?: number;
+  note_count?: number;
+  doc_count?: number;
+}
+
+export interface UE {
+  id: number;
+  semester_id: number;
+  code: string;
+  title: string;
+  professor: string;
+  credits: number;
+  description: string;
+  sort_order: number;
+  created_at: string;
+  note_count?: number;
+  doc_count?: number;
+}
+
+export interface Note {
+  id: number;
+  ue_id: number;
+  title: string;
+  content: string;
+  is_pinned: number;
+  created_at: string;
+  updated_at: string;
+  ue_code?: string;
+  ue_title?: string;
+  semester_id?: number;
+  semester_code?: string;
+}
+
+export interface DocumentItem {
+  id: number;
+  ue_id: number;
+  title: string;
+  doc_type: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  external_url: string;
+  description: string;
+  created_at: string;
+  has_file: number;
+  ue_code?: string;
+  ue_title?: string;
+  semester_id?: number;
+  semester_code?: string;
+}
+
+export interface ThesisMeta {
+  id: number;
+  title: string;
+  subtitle: string;
+  student_name: string;
+  supervisor: string;
+  institution: string;
+  defense_date: string;
+  target_words: number;
+  abstract: string;
+  keywords: string;
+  updated_at: string;
+}
+
+export type ChapterStatus = 'à_faire' | 'en_cours' | 'révision' | 'terminé';
+
+export interface ThesisChapter {
+  id: number;
+  number: string;
+  title: string;
+  status: ChapterStatus;
+  target_words: number;
+  content: string;
+  jury_notes: string;
+  sort_order: number;
+  updated_at: string;
+}
+
+export interface ThesisTask {
+  id: number;
+  phase: string;
+  title: string;
+  due_date: string;
+  is_done: number;
+  created_at: string;
+}
+
+export interface ThesisReference {
+  id: number;
+  citation_key: string;
+  authors: string;
+  year: string;
+  title: string;
+  venue: string;
+  url: string;
+  created_at: string;
+}
+
+export interface ThesisData {
+  meta: ThesisMeta;
+  chapters: ThesisChapter[];
+  tasks: ThesisTask[];
+  references: ThesisReference[];
+}
+
+export interface OverviewData {
+  semesters: Semester[];
+  ues: UE[];
+  recentNotes: Note[];
+  counts: {
+    semesters: number;
+    ues: number;
+    notes: number;
+    documents: number;
+    savedVideos: number;
+  };
+  thesis: {
+    meta: ThesisMeta;
+    chapterCount: number;
+    doneCount: number;
+    totalWords: number;
+  };
+}
+
+export interface MotivationVideo {
+  videoId: string;
+  title: string;
+  channel: string;
+  category: string;
+  duration: string;
+  thumbnail: string;
+  publishedAt: string;
+  description: string;
+  source?: 'youtube_api' | 'rss' | 'curated';
+}
+
+export interface SavedVideo {
+  video_id: string;
+  title: string;
+  channel: string;
+  category: string;
+  duration: string;
+  thumbnail: string;
+  published_at: string;
+  description: string;
+  personal_note: string;
+  saved_at: string;
+}
+
+export type ActiveRoute =
+  | { view: 'dashboard' }
+  | { view: 'ue'; ueId: number }
+  | { view: 'all-notes' }
+  | { view: 'all-docs' }
+  | { view: 'soutenance' }
+  | { view: 'motivation' };
+
+export interface ToastMessage {
+  id: number;
+  message: string;
+  tone: 'success' | 'error' | 'info';
+}

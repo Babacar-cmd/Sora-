@@ -1,0 +1,322 @@
+import { useEffect, useState } from 'react';
+import { Download, Pin, Save, Trash2, X } from 'lucide-react';
+import { ConfirmModal, FullscreenModal, btnGhostCls, btnPrimaryCls } from './FlowbiteUI';
+import { MarkdownView } from './MarkdownView';
+import { countWords, estimateReadingMinutes, formatFrenchDateTime } from '../lib/format';
+import { apiFetch } from '../lib/api';
+import type { Note, UE } from '../types';
+
+interface NoteFullscreenModalProps {
+  open: boolean;
+  note: Note | null;
+  defaultUeId?: number;
+  ues: UE[];
+  onClose: () => void;
+  onSaved: (note: Note) => void;
+  onDeleted: (noteId: number) => void;
+  onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}
+
+type EditorMode = 'edit' | 'split' | 'preview';
+
+export function NoteFullscreenModal({
+  open,
+  note,
+  defaultUeId,
+  ues,
+  onClose,
+  onSaved,
+  onDeleted,
+  onNotify,
+}: NoteFullscreenModalProps) {
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [ueId, setUeId] = useState<number>(defaultUeId ?? ues[0]?.id ?? 0);
+  const [isPinned, setIsPinned] = useState(false);
+  const [mode, setMode] = useState<EditorMode>('split');
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (note) {
+      setTitle(note.title);
+      setContent(note.content);
+      setUeId(note.ue_id);
+      setIsPinned(Boolean(note.is_pinned));
+      setMode('preview');
+    } else {
+      setTitle('');
+      setContent('# Nouvelle note\n\nRédigez vos idées en **Markdown**…\n');
+      setUeId(defaultUeId ?? ues[0]?.id ?? 0);
+      setIsPinned(false);
+      setMode('split');
+    }
+    setDirty(false);
+  }, [open, note, defaultUeId, ues]);
+
+  const handleSave = async () => {
+    if (!title.trim()) {
+      onNotify('Veuillez renseigner un titre pour la note.', 'error');
+      return;
+    }
+    if (!ueId) {
+      onNotify('Veuillez sélectionner une unité d’enseignement.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      let saved: Note;
+      if (note) {
+        saved = await apiFetch<Note>(`/api/notes/${note.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ title: title.trim(), content, ue_id: ueId, is_pinned: isPinned }),
+        });
+      } else {
+        saved = await apiFetch<Note>('/api/notes', {
+          method: 'POST',
+          body: JSON.stringify({ title: title.trim(), content, ue_id: ueId, is_pinned: isPinned }),
+        });
+      }
+      setDirty(false);
+      onSaved(saved);
+      onNotify(note ? 'Note mise à jour.' : 'Note créée avec succès.', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const handleDelete = async () => {
+    if (!note) return;
+    setDeleting(true);
+    try {
+      await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
+      setConfirmDelete(false);
+      onDeleted(note.id);
+      onNotify('Note supprimée.', 'info');
+      onClose();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Erreur lors de la suppression.', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleExportMd = () => {
+    const safeFile = (title || 'note-sora')
+      .toLowerCase()
+      .replace(/[^a-z0-9éèêàâùûôîç]+/gi, '-')
+      .replace(/(^-|-$)/g, '');
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeFile || 'note-sora'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const words = countWords(content);
+  const minutes = estimateReadingMinutes(content);
+
+  return (
+    <>
+      <FullscreenModal
+        open={open}
+        onClose={onClose}
+        ariaLabel={note ? `Note : ${note.title}` : 'Nouvelle note'}
+        header={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fermer la modal plein écran"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <select
+                aria-label="Unité d’enseignement"
+                value={ueId}
+                onChange={(e) => {
+                  setUeId(Number(e.target.value));
+                  setDirty(true);
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[230px] truncate outline-none focus:border-blue-600"
+              >
+                {ues.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.code} — {u.title}
+                  </option>
+                ))}
+              </select>
+              <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                {words} mots · {minutes} min de lecture
+                {note?.updated_at ? ` · Modifié le ${formatFrenchDateTime(note.updated_at)}` : ''}
+                {dirty ? ' · Modifications non enregistrées' : ''}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Segmented mode control */}
+              <div className="hidden sm:flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                {(
+                  [
+                    { id: 'edit', label: 'Édition' },
+                    { id: 'split', label: 'Côte à côte' },
+                    { id: 'preview', label: 'Lecture' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setMode(tab.id)}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      mode === tab.id
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPinned((p) => !p);
+                  setDirty(true);
+                }}
+                title={isPinned ? 'Désépingler la note' : 'Épingler la note'}
+                className={`${btnGhostCls} ${isPinned ? 'text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60' : ''}`}
+              >
+                <Pin className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportMd}
+                title="Télécharger en Markdown (.md)"
+                className={btnGhostCls}
+              >
+                <Download className="w-4 h-4" />
+              </button>
+
+              {note && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  title="Supprimer la note"
+                  className="inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 dark:text-slate-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+
+              <button type="button" disabled={saving} onClick={handleSave} className={btnPrimaryCls}>
+                <Save className="w-4 h-4" />
+                <span>{saving ? 'Enregistrement…' : 'Enregistrer'}</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        {/* Title strip */}
+        <div className="px-6 lg:px-10 py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-950">
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setDirty(true);
+            }}
+            placeholder="Titre de votre note de cours…"
+            className="w-full max-w-[1200px] mx-auto block font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white bg-transparent border-0 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
+          />
+          <div className="mt-2 sm:hidden flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
+            {(
+              [
+                { id: 'edit', label: 'Édition' },
+                { id: 'preview', label: 'Lecture' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={`px-3 py-1 text-xs font-medium rounded-md ${
+                  mode === tab.id
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Editor / Preview Body */}
+        <div className="flex-1 min-h-0 flex">
+          {(mode === 'edit' || mode === 'split') && (
+            <div
+              className={`${
+                mode === 'split' ? 'w-full sm:w-1/2 border-r border-slate-200 dark:border-slate-800' : 'w-full'
+              } flex flex-col min-h-0 bg-slate-50/60 dark:bg-slate-950`}
+            >
+              <textarea
+                aria-label="Contenu Markdown de la note"
+                value={content}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setDirty(true);
+                }}
+                placeholder="Écrivez votre note en Markdown (# Titre, **gras**, - liste, ```code```)…"
+                className="flex-1 w-full resize-none bg-transparent p-6 lg:px-10 text-[15px] leading-[1.7] font-mono text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400 dark:placeholder:text-slate-600"
+              />
+            </div>
+          )}
+
+          {(mode === 'preview' || mode === 'split') && (
+            <div
+              className={`${
+                mode === 'split' ? 'hidden sm:block sm:w-1/2' : 'w-full'
+              } overflow-y-auto bg-white dark:bg-slate-950 p-6 lg:p-10`}
+            >
+              <div className={mode === 'preview' ? 'max-w-[760px] mx-auto' : 'max-w-[720px]'}>
+                <MarkdownView content={content} />
+              </div>
+            </div>
+          )}
+        </div>
+      </FullscreenModal>
+
+      <ConfirmModal
+        open={confirmDelete}
+        title="Supprimer cette note ?"
+        description={`La note « ${note?.title ?? ''} » sera définitivement supprimée de votre base SQLite.`}
+        loading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
+    </>
+  );
+}

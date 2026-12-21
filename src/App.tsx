@@ -1,0 +1,940 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  GraduationCap,
+  Home,
+  Lock,
+  Menu,
+  Moon,
+  Pencil,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { HomeGate } from './components/HomeGate';
+import { SoraLogo } from './components/SoraLogo';
+import { DashboardView } from './components/DashboardView';
+import { UeView } from './components/UeView';
+import { SoutenanceView } from './components/SoutenanceView';
+import { MotivationView } from './components/MotivationView';
+import { NoteFullscreenModal } from './components/NoteFullscreenModal';
+import { DocumentFullscreenModal } from './components/DocumentFullscreenModal';
+import { SettingsModal } from './components/SettingsModal';
+import {
+  ConfirmModal,
+  Modal,
+  ToastStack,
+  btnPrimaryCls,
+  btnSecondaryCls,
+  inputCls,
+  labelCls,
+} from './components/FlowbiteUI';
+import { apiFetch, setAuthToken, setOnUnauthorized } from './lib/api';
+import type {
+  ActiveRoute,
+  AuthStatus,
+  DocumentItem,
+  Note,
+  OverviewData,
+  Semester,
+  ToastMessage,
+  UE,
+} from './types';
+
+export default function App() {
+  const [dark, setDark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('sora_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    try {
+      localStorage.setItem('sora_theme', dark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage error
+    }
+  }, [dark]);
+
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+
+  const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<number, boolean>>({});
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+
+  // Fullscreen modals
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [defaultNoteUeId, setDefaultNoteUeId] = useState<number | undefined>(undefined);
+  const [activeDoc, setActiveDoc] = useState<DocumentItem | null>(null);
+
+  // Settings modal
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Semester / UE creation modals
+  const [semModalOpen, setSemModalOpen] = useState(false);
+  const [editingSem, setEditingSem] = useState<Semester | null>(null);
+  const [semForm, setSemForm] = useState({ code: '', title: '', academic_year: '2026-2027', description: '' });
+  const [deletingSem, setDeletingSem] = useState<Semester | null>(null);
+  const [deletingSemLoading, setDeletingSemLoading] = useState(false);
+
+  const [ueModalOpen, setUeModalOpen] = useState(false);
+  const [editingUe, setEditingUe] = useState<UE | null>(null);
+  const [ueForm, setUeForm] = useState({
+    semester_id: 0,
+    code: '',
+    title: '',
+    professor: '',
+    credits: 4,
+    description: '',
+  });
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const notify = useCallback((message: string, tone: ToastMessage['tone'] = 'info') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const checkAuth = useCallback(async () => {
+    try {
+      const status = await apiFetch<AuthStatus>('/api/auth/status');
+      setAuthStatus(status);
+    } catch {
+      setAuthStatus({ authenticated: false, mode: 'login', passwordSource: 'db' });
+    }
+  }, []);
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      setAuthStatus((prev) => ({
+        authenticated: false,
+        mode: prev?.passwordSource === 'none' ? 'setup' : 'login',
+        passwordSource: prev?.passwordSource ?? 'db',
+      }));
+      setOverview(null);
+      setNotes([]);
+      setDocuments([]);
+      notify('Session expirée. Veuillez vous reconnecter.', 'info');
+    });
+    checkAuth();
+    return () => setOnUnauthorized(null);
+  }, [checkAuth, notify]);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoadingWorkspace(true);
+    try {
+      const [ov, allNotes, allDocs] = await Promise.all([
+        apiFetch<OverviewData>('/api/overview'),
+        apiFetch<Note[]>('/api/notes'),
+        apiFetch<DocumentItem[]>('/api/documents'),
+      ]);
+      setOverview(ov);
+      setNotes(allNotes);
+      setDocuments(allDocs);
+      setExpandedSemesters((prev) => {
+        const next = { ...prev };
+        for (const s of ov.semesters) {
+          if (next[s.id] === undefined) next[s.id] = true;
+        }
+        return next;
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erreur de chargement.', 'error');
+    } finally {
+      setLoadingWorkspace(false);
+    }
+  }, [notify]);
+
+  const handleAuthenticated = async (targetRoute?: ActiveRoute) => {
+    setAuthStatus({ authenticated: true, mode: 'login', passwordSource: 'db' });
+    if (targetRoute) {
+      setRoute(targetRoute);
+    }
+    await checkAuth();
+    await loadWorkspace();
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore error
+    }
+    setAuthToken(null);
+    setOverview(null);
+    setNotes([]);
+    setDocuments([]);
+    setRoute({ view: 'dashboard' });
+    await checkAuth();
+  };
+
+  const navigate = (nextRoute: ActiveRoute) => {
+    setRoute(nextRoute);
+    setMobileMenuOpen(false);
+  };
+
+  const openNewNote = (ueId?: number) => {
+    const fallbackUe =
+      ueId ?? (route.view === 'ue' ? route.ueId : overview?.ues[0]?.id);
+    if (!fallbackUe) {
+      notify('Créez d’abord un semestre et une unité d’enseignement.', 'info');
+      return;
+    }
+    setEditingNote(null);
+    setDefaultNoteUeId(fallbackUe);
+    setNoteModalOpen(true);
+  };
+
+  const openExistingNote = (note: Note) => {
+    setEditingNote(note);
+    setDefaultNoteUeId(note.ue_id);
+    setNoteModalOpen(true);
+  };
+
+  const handleNoteSaved = (saved: Note) => {
+    setEditingNote(saved);
+    setNotes((prev) => {
+      const exists = prev.some((n) => n.id === saved.id);
+      const updated = exists ? prev.map((n) => (n.id === saved.id ? saved : n)) : [saved, ...prev];
+      return updated.sort((a, b) => {
+        if (b.is_pinned !== a.is_pinned) return b.is_pinned - a.is_pinned;
+        return b.updated_at.localeCompare(a.updated_at);
+      });
+    });
+    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+  };
+
+  const handleNoteDeleted = (noteId: number) => {
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+  };
+
+  const handleDocCreated = (doc: DocumentItem) => {
+    setDocuments((prev) => [doc, ...prev]);
+    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+  };
+
+  const handleDocDeleted = (docId: number) => {
+    setDocuments((prev) => prev.filter((d) => d.id !== docId));
+    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+  };
+
+  const openCreateSemester = () => {
+    setEditingSem(null);
+    setSemForm({ code: '', title: '', academic_year: '2026-2027', description: '' });
+    setSemModalOpen(true);
+  };
+
+  const openEditSemester = (sem: Semester) => {
+    setEditingSem(sem);
+    setSemForm({
+      code: sem.code,
+      title: sem.title,
+      academic_year: sem.academic_year,
+      description: sem.description,
+    });
+    setSemModalOpen(true);
+  };
+
+  const handleSaveSemester = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingSem) {
+        await apiFetch<Semester>(`/api/semesters/${editingSem.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(semForm),
+        });
+        notify(`Semestre ${semForm.code} mis à jour.`, 'success');
+      } else {
+        const created = await apiFetch<Semester>('/api/semesters', {
+          method: 'POST',
+          body: JSON.stringify(semForm),
+        });
+        setExpandedSemesters((prev) => ({ ...prev, [created.id]: true }));
+        notify(`Semestre ${created.code} ajouté.`, 'success');
+      }
+      setSemModalOpen(false);
+      setEditingSem(null);
+      setSemForm({ code: '', title: '', academic_year: '2026-2027', description: '' });
+      await loadWorkspace();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+    }
+  };
+
+  const handleDeleteSemester = async () => {
+    if (!deletingSem) return;
+    setDeletingSemLoading(true);
+    try {
+      await apiFetch(`/api/semesters/${deletingSem.id}`, { method: 'DELETE' });
+      setDeletingSem(null);
+      setRoute({ view: 'dashboard' });
+      await loadWorkspace();
+      notify('Semestre supprimé.', 'info');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+    } finally {
+      setDeletingSemLoading(false);
+    }
+  };
+
+  const openCreateUe = (semesterId: number) => {
+    setEditingUe(null);
+    setUeForm({ semester_id: semesterId, code: '', title: '', professor: '', credits: 4, description: '' });
+    setUeModalOpen(true);
+  };
+
+  const openEditUe = (ue: UE) => {
+    setEditingUe(ue);
+    setUeForm({
+      semester_id: ue.semester_id,
+      code: ue.code,
+      title: ue.title,
+      professor: ue.professor,
+      credits: ue.credits,
+      description: ue.description,
+    });
+    setUeModalOpen(true);
+  };
+
+  const handleSaveUe = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingUe) {
+        await apiFetch<UE>(`/api/ues/${editingUe.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(ueForm),
+        });
+        notify('UE mise à jour.', 'success');
+      } else {
+        const created = await apiFetch<UE>('/api/ues', {
+          method: 'POST',
+          body: JSON.stringify(ueForm),
+        });
+        setRoute({ view: 'ue', ueId: created.id });
+        notify(`Unité ${created.code} créée.`, 'success');
+      }
+      setUeModalOpen(false);
+      await loadWorkspace();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+    }
+  };
+
+  // Boot loading
+  if (!authStatus) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        <SoraLogo size="lg" />
+      </div>
+    );
+  }
+
+  // Unauthenticated Home / Password Gate
+  if (!authStatus.authenticated) {
+    return (
+      <>
+        <HomeGate
+          authStatus={authStatus}
+          dark={dark}
+          onToggleDark={() => setDark((d) => !d)}
+          onAuthenticated={handleAuthenticated}
+        />
+        <ToastStack
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
+
+  const activeUe =
+    route.view === 'ue' ? overview?.ues.find((u) => u.id === route.ueId) : undefined;
+  const activeSemester = activeUe
+    ? overview?.semesters.find((s) => s.id === activeUe.semester_id)
+    : undefined;
+
+  const breadcrumbLabel = (() => {
+    if (route.view === 'dashboard') return 'Tableau de bord';
+    if (route.view === 'all-notes') return 'Toutes les notes';
+    if (route.view === 'all-docs') return 'Documents';
+    if (route.view === 'soutenance') return 'Soutenance de mémoire';
+    if (route.view === 'motivation') return 'Motivation';
+    if (route.view === 'ue' && activeUe) {
+      return `${activeSemester?.code ?? ''} / ${activeUe.code}`;
+    }
+    return 'Sora+';
+  })();
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
+      {/* Brand Header */}
+      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
+        <button type="button" onClick={() => navigate({ view: 'dashboard' })} className="text-left">
+          <SoraLogo size="sm" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="Fermer le menu"
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        {/* Core links */}
+        <div className="space-y-1">
+          {[
+            { id: 'dashboard', label: 'Tableau de bord', icon: Home, active: route.view === 'dashboard' },
+            { id: 'all-notes', label: 'Toutes les notes', icon: BookOpen, active: route.view === 'all-notes' },
+            { id: 'all-docs', label: 'Documents', icon: FolderOpen, active: route.view === 'all-docs' },
+            { id: 'soutenance', label: 'Soutenance', icon: GraduationCap, active: route.view === 'soutenance' },
+            { id: 'motivation', label: 'Motivation', icon: Sparkles, active: route.view === 'motivation' },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate({ view: item.id as ActiveRoute['view'] } as ActiveRoute)}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                  item.active
+                    ? 'bg-blue-50 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Semesters & UE Accordion */}
+        <div className="space-y-2">
+          <div className="px-3 flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Semestres &amp; UE
+            </span>
+            <button
+              type="button"
+              onClick={openCreateSemester}
+              aria-label="Ajouter un semestre"
+              className="p-1 rounded text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            {(overview?.semesters ?? []).map((sem) => {
+              const isOpen = expandedSemesters[sem.id] ?? true;
+              const semUes = (overview?.ues ?? []).filter((u) => u.semester_id === sem.id);
+              return (
+                <div key={sem.id} className="space-y-0.5">
+                  <div className="group flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/70">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSemesters((prev) => ({ ...prev, [sem.id]: !isOpen }))
+                      }
+                      className="flex-1 flex items-center gap-2 text-left text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-0"
+                    >
+                      {isOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className="truncate">{sem.code} · {sem.academic_year}</span>
+                    </button>
+                    <div className="flex items-center gap-0.5 opacity-80 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditSemester(sem)}
+                        title="Modifier le semestre"
+                        aria-label={`Modifier ${sem.code}`}
+                        className="p-1 rounded text-slate-400 hover:text-blue-700 dark:hover:text-blue-400"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCreateUe(sem.id)}
+                        title="Ajouter une UE"
+                        aria-label={`Ajouter une UE à ${sem.code}`}
+                        className="p-1 rounded text-slate-400 hover:text-blue-700 dark:hover:text-blue-400"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingSem(sem)}
+                        title="Supprimer le semestre"
+                        aria-label={`Supprimer ${sem.code}`}
+                        className="p-1 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isOpen && (
+                    <div className="pl-5 pr-1 space-y-0.5">
+                      {semUes.map((ue) => {
+                        const active = route.view === 'ue' && route.ueId === ue.id;
+                        return (
+                          <button
+                            key={ue.id}
+                            type="button"
+                            onClick={() => navigate({ view: 'ue', ueId: ue.id })}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] transition-colors flex items-center justify-between gap-2 min-w-0 ${
+                              active
+                                ? 'bg-blue-50 text-blue-800 font-medium dark:bg-blue-950/70 dark:text-blue-300'
+                                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate">{ue.title}</span>
+                            <span className="text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
+                              {ue.note_count ?? 0}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => openCreateUe(sem.id)}
+                        className="w-full text-left px-2.5 py-1 rounded-lg text-xs text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+                      >
+                        + Nouvelle UE
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+
+      {/* Sidebar Footer */}
+      <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        >
+          <Settings className="w-4 h-4 shrink-0" />
+          <span>Paramètres</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        >
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>Verrouiller Sora+</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Desktop Sidebar */}
+      <aside className="no-print hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+          <div className="w-72 max-w-[85vw] h-full shadow-2xl">{sidebarContent}</div>
+          <div
+            className="flex-1 bg-slate-950/50 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Ouvrir le menu"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setGlobalSearch('');
+                  navigate({ view: 'dashboard' });
+                }}
+                className="hidden sm:inline text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+              >
+                Sora+
+              </button>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">/</span>
+              <span className="font-medium text-slate-900 dark:text-white truncate">
+                {breadcrumbLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden md:flex relative w-56">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={globalSearch}
+                onChange={(e) => {
+                  setGlobalSearch(e.target.value);
+                  if (e.target.value && route.view !== 'all-notes' && route.view !== 'all-docs' && route.view !== 'ue') {
+                    setRoute({ view: 'all-notes' });
+                  }
+                }}
+                placeholder="Rechercher…"
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-9 pr-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'all-notes' })}
+              aria-label="Rechercher dans les notes"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDark((d) => !d)}
+              aria-label={dark ? 'Activer le thème clair' : 'Activer le thème sombre'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            >
+              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openNewNote()}
+              className={btnPrimaryCls}
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Nouvelle note</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main Viewport */}
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {loadingWorkspace || !overview ? (
+            <div className="space-y-6 animate-pulse">
+              <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div className="h-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                <div className="h-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                <div className="h-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
+              </div>
+            </div>
+          ) : route.view === 'dashboard' ? (
+            <DashboardView
+              overview={overview}
+              onNavigate={navigate}
+              onOpenNote={openExistingNote}
+              onNewNote={openNewNote}
+              onNewSemester={openCreateSemester}
+            />
+          ) : route.view === 'soutenance' ? (
+            <SoutenanceView
+              onThesisChanged={() =>
+                apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined)
+              }
+              onNotify={notify}
+            />
+          ) : route.view === 'motivation' ? (
+            <MotivationView onNotify={notify} />
+          ) : (
+            <UeView
+              mode={route.view}
+              ue={activeUe}
+              ues={overview.ues}
+              notes={notes}
+              documents={documents}
+              globalSearch={globalSearch}
+              onOpenNote={openExistingNote}
+              onNewNote={openNewNote}
+              onOpenDocument={setActiveDoc}
+              onDocumentCreated={handleDocCreated}
+              onEditUe={openEditUe}
+              onUeDeleted={async () => {
+                setRoute({ view: 'dashboard' });
+                await loadWorkspace();
+              }}
+              onNotify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Fullscreen Note Modal */}
+      <NoteFullscreenModal
+        open={noteModalOpen}
+        note={editingNote}
+        defaultUeId={defaultNoteUeId}
+        ues={overview?.ues ?? []}
+        onClose={() => setNoteModalOpen(false)}
+        onSaved={handleNoteSaved}
+        onDeleted={handleNoteDeleted}
+        onNotify={notify}
+      />
+
+      {/* Fullscreen Document Viewer Modal */}
+      <DocumentFullscreenModal
+        open={Boolean(activeDoc)}
+        document={activeDoc}
+        onClose={() => setActiveDoc(null)}
+        onDeleted={handleDocDeleted}
+        onNotify={notify}
+      />
+
+      {/* Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        passwordSource={authStatus.passwordSource}
+        onClose={() => setSettingsOpen(false)}
+        onNotify={notify}
+      />
+
+      {/* Create / Edit Semester Modal */}
+      <Modal
+        open={semModalOpen}
+        onClose={() => {
+          setSemModalOpen(false);
+          setEditingSem(null);
+        }}
+        title={editingSem ? 'Modifier le semestre' : 'Nouveau semestre'}
+      >
+        <form onSubmit={handleSaveSemester} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="sem-code" className={labelCls}>
+                Code
+              </label>
+              <input
+                id="sem-code"
+                type="text"
+                value={semForm.code}
+                onChange={(e) => setSemForm({ ...semForm, code: e.target.value })}
+                placeholder="Ex. S3"
+                className={inputCls}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="sem-year" className={labelCls}>
+                Année universitaire
+              </label>
+              <input
+                id="sem-year"
+                type="text"
+                value={semForm.academic_year}
+                onChange={(e) => setSemForm({ ...semForm, academic_year: e.target.value })}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="sem-title" className={labelCls}>
+              Intitulé
+            </label>
+            <input
+              id="sem-title"
+              type="text"
+              value={semForm.title}
+              onChange={(e) => setSemForm({ ...semForm, title: e.target.value })}
+              placeholder="Ex. Semestre 3 — Spécialisation"
+              className={inputCls}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="sem-desc" className={labelCls}>
+              Description (optionnel)
+            </label>
+            <textarea
+              id="sem-desc"
+              rows={2}
+              value={semForm.description}
+              onChange={(e) => setSemForm({ ...semForm, description: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div className="pt-2 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSemModalOpen(false);
+                setEditingSem(null);
+              }}
+              className={btnSecondaryCls}
+            >
+              Annuler
+            </button>
+            <button type="submit" className={btnPrimaryCls}>
+              {editingSem ? 'Enregistrer' : 'Créer'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create/Edit UE Modal */}
+      <Modal
+        open={ueModalOpen}
+        onClose={() => setUeModalOpen(false)}
+        title={editingUe ? 'Modifier l’unité d’enseignement' : 'Nouvelle unité d’enseignement'}
+      >
+        <form onSubmit={handleSaveUe} className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="ue-code" className={labelCls}>
+                Code
+              </label>
+              <input
+                id="ue-code"
+                type="text"
+                value={ueForm.code}
+                onChange={(e) => setUeForm({ ...ueForm, code: e.target.value })}
+                placeholder="Ex. UE-301"
+                className={inputCls}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="ue-ects" className={labelCls}>
+                Crédits ECTS
+              </label>
+              <input
+                id="ue-ects"
+                type="number"
+                min={0}
+                max={30}
+                value={ueForm.credits}
+                onChange={(e) => setUeForm({ ...ueForm, credits: Number(e.target.value) })}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="ue-sem" className={labelCls}>
+                Semestre
+              </label>
+              <select
+                id="ue-sem"
+                disabled={Boolean(editingUe)}
+                value={ueForm.semester_id}
+                onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
+                className={inputCls}
+              >
+                {(overview?.semesters ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="ue-title" className={labelCls}>
+              Intitulé de l’UE
+            </label>
+            <input
+              id="ue-title"
+              type="text"
+              value={ueForm.title}
+              onChange={(e) => setUeForm({ ...ueForm, title: e.target.value })}
+              placeholder="Ex. Intelligence Artificielle Appliquée"
+              className={inputCls}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="ue-prof" className={labelCls}>
+              Enseignant(e)
+            </label>
+            <input
+              id="ue-prof"
+              type="text"
+              value={ueForm.professor}
+              onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="ue-desc" className={labelCls}>
+              Description (optionnel)
+            </label>
+            <textarea
+              id="ue-desc"
+              rows={2}
+              value={ueForm.description}
+              onChange={(e) => setUeForm({ ...ueForm, description: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div className="pt-2 flex justify-end gap-3">
+            <button type="button" onClick={() => setUeModalOpen(false)} className={btnSecondaryCls}>
+              Annuler
+            </button>
+            <button type="submit" className={btnPrimaryCls}>
+              Enregistrer
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deletingSem)}
+        title="Supprimer ce semestre ?"
+        description={`Le semestre ${deletingSem?.code ?? ''} ainsi que toutes ses unités d’enseignement, notes et documents associés seront définitivement supprimés.`}
+        loading={deletingSemLoading}
+        onConfirm={handleDeleteSemester}
+        onCancel={() => setDeletingSem(null)}
+      />
+
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+    </div>
+  );
+}
