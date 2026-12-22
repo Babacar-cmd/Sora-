@@ -46,7 +46,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -55,15 +55,15 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]`}
+        className={`w-full ${maxWidthClass} bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
-            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white truncate">
+            <h3 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-snug break-words">
               {title}
             </h3>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{subtitle}</p>
             )}
           </div>
           <button
@@ -75,7 +75,7 @@ export function Modal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
@@ -117,12 +117,12 @@ export function FullscreenModal({ open, onClose, ariaLabel, header, children }: 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col"
+      className="fixed inset-0 h-[100dvh] z-50 bg-white dark:bg-slate-950 flex flex-col"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
     >
-      <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 py-3">
+      <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 py-2.5 sm:py-3">
         {header}
       </div>
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">{children}</div>
@@ -138,7 +138,7 @@ interface ToastStackProps {
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+    <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:bottom-5 sm:right-5 z-[60] flex flex-col gap-2.5 sm:max-w-sm sm:w-full pointer-events-none">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -185,11 +185,11 @@ export function ConfirmModal({
   return (
     <Modal open={open} onClose={onCancel} title={title} maxWidthClass="max-w-md">
       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{description}</p>
-      <div className="mt-6 flex items-center justify-end gap-3">
+      <div className="mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
         >
           Annuler
         </button>
@@ -197,7 +197,7 @@ export function ConfirmModal({
           type="button"
           disabled={loading}
           onClick={onConfirm}
-          className="px-4 py-2 text-sm font-medium rounded-lg text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 text-sm font-medium rounded-lg text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
         >
           {loading ? 'Traitement…' : confirmLabel}
         </button>

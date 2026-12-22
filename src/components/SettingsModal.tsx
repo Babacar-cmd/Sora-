@@ -117,7 +117,7 @@ export function SettingsModal({ open, passwordSource, onClose, onNotify }: Setti
                   />
                 </div>
               </div>
-              <button type="submit" disabled={saving} className={btnPrimaryCls}>
+              <button type="submit" disabled={saving} className={`${btnPrimaryCls} w-full sm:w-auto`}>
                 {saving ? 'Mise à jour…' : 'Changer le mot de passe'}
               </button>
             </form>
@@ -134,7 +134,7 @@ export function SettingsModal({ open, passwordSource, onClose, onNotify }: Setti
             Toutes vos données sont enregistrées localement dans une base SQLite. Exportez une copie JSON à tout moment avant de déployer sur Vercel ou un autre serveur.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={handleExportBackup} className={btnSecondaryCls}>
+            <button type="button" onClick={handleExportBackup} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               <Download className="w-4 h-4" />
               <span>Exporter mes données (.json)</span>
             </button>

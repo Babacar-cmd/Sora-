@@ -78,6 +78,20 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileMenuOpen]);
+
   // Fullscreen modals
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
@@ -582,7 +596,7 @@ export default function App() {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
-        <header className="no-print sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="no-print sticky top-0 z-30 h-14 sm:h-16 px-3 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -610,8 +624,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden md:flex relative w-56">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="hidden md:flex relative w-52 lg:w-64">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -657,7 +671,7 @@ export default function App() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 w-full max-w-[1360px] 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
           {loadingWorkspace || !overview ? (
             <div className="space-y-6 animate-pulse">
               <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
@@ -746,7 +760,7 @@ export default function App() {
         title={editingSem ? 'Modifier le semestre' : 'Nouveau semestre'}
       >
         <form onSubmit={handleSaveSemester} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="sem-code" className={labelCls}>
                 Code
@@ -800,18 +814,18 @@ export default function App() {
               className={inputCls}
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => {
                 setSemModalOpen(false);
                 setEditingSem(null);
               }}
-              className={btnSecondaryCls}
+              className={`${btnSecondaryCls} w-full sm:w-auto`}
             >
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               {editingSem ? 'Enregistrer' : 'Créer'}
             </button>
           </div>
@@ -825,7 +839,7 @@ export default function App() {
         title={editingUe ? 'Modifier l’unité d’enseignement' : 'Nouvelle unité d’enseignement'}
       >
         <form onSubmit={handleSaveUe} className="space-y-4">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="ue-code" className={labelCls}>
                 Code
@@ -911,11 +925,11 @@ export default function App() {
               className={inputCls}
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
-            <button type="button" onClick={() => setUeModalOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setUeModalOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               Enregistrer
             </button>
           </div>

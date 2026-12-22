@@ -116,21 +116,27 @@ export function DocumentFullscreenModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {doc.has_file ? (
-                <button type="button" onClick={handleDownload} className={btnPrimaryCls}>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  aria-label="Télécharger"
+                  className={`${btnPrimaryCls} px-3 sm:px-4`}
+                >
                   <Download className="w-4 h-4" />
-                  <span>Télécharger</span>
+                  <span className="hidden sm:inline">Télécharger</span>
                 </button>
               ) : safeHref ? (
                 <a
                   href={safeHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={btnPrimaryCls}
+                  aria-label="Ouvrir la ressource"
+                  className={`${btnPrimaryCls} px-3 sm:px-4`}
                 >
                   <ExternalLink className="w-4 h-4" />
-                  <span>Ouvrir la ressource</span>
+                  <span className="hidden sm:inline">Ouvrir la ressource</span>
                 </a>
               ) : null}
 
@@ -148,7 +154,7 @@ export function DocumentFullscreenModal({
       >
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950">
           {/* Viewer Surface */}
-          <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 overflow-auto">
+          <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-6 overflow-auto">
             {loadingPreview && (
               <p className="text-sm text-slate-500 dark:text-slate-400">Chargement de l’aperçu…</p>
             )}
@@ -157,7 +163,7 @@ export function DocumentFullscreenModal({
               <iframe
                 src={blobUrl}
                 title={doc.title}
-                className="w-full h-full min-h-[70vh] rounded-xl border border-slate-200 dark:border-slate-800 bg-white"
+                className="w-full h-full min-h-[50vh] lg:min-h-[70vh] rounded-xl border border-slate-200 dark:border-slate-800 bg-white"
               />
             )}
 
@@ -165,12 +171,12 @@ export function DocumentFullscreenModal({
               <img
                 src={blobUrl}
                 alt={doc.title}
-                className="max-w-full max-h-[80vh] rounded-xl border border-slate-200 dark:border-slate-800 object-contain"
+                className="max-w-full max-h-[65dvh] lg:max-h-[80vh] rounded-xl border border-slate-200 dark:border-slate-800 object-contain"
               />
             )}
 
             {!loadingPreview && doc.has_file && doc.doc_type === 'texte' && textPreview !== null && (
-              <pre className="w-full max-w-4xl h-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-sm font-mono leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
+              <pre className="w-full max-w-4xl h-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 text-xs sm:text-sm font-mono leading-relaxed text-slate-800 dark:text-slate-100 whitespace-pre-wrap break-words">
                 {textPreview}
               </pre>
             )}
@@ -211,7 +217,7 @@ export function DocumentFullscreenModal({
           </div>
 
           {/* Quiet right metadata column */}
-          <aside className="lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 overflow-y-auto space-y-5">
+          <aside className="max-h-[38dvh] lg:max-h-none lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 overflow-y-auto space-y-5">
             <div>
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
                 Détails du document

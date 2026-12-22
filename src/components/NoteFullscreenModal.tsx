@@ -142,8 +142,8 @@ export function NoteFullscreenModal({
         onClose={onClose}
         ariaLabel={note ? `Note : ${note.title}` : 'Nouvelle note'}
         header={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={onClose}
@@ -159,7 +159,7 @@ export function NoteFullscreenModal({
                   setUeId(Number(e.target.value));
                   setDirty(true);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[230px] truncate outline-none focus:border-blue-600"
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 sm:flex-none max-w-[160px] sm:max-w-[230px] min-w-0 truncate outline-none focus:border-blue-600"
               >
                 {ues.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -167,16 +167,16 @@ export function NoteFullscreenModal({
                   </option>
                 ))}
               </select>
-              <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+              <span className="hidden xl:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                 {words} mots · {minutes} min de lecture
                 {note?.updated_at ? ` · Modifié le ${formatFrenchDateTime(note.updated_at)}` : ''}
                 {dirty ? ' · Modifications non enregistrées' : ''}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {/* Segmented mode control */}
-              <div className="hidden sm:flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+              <div className="hidden md:flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
                 {(
                   [
                     { id: 'edit', label: 'Édition' },
@@ -231,16 +231,22 @@ export function NoteFullscreenModal({
                 </button>
               )}
 
-              <button type="button" disabled={saving} onClick={handleSave} className={btnPrimaryCls}>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSave}
+                aria-label={saving ? 'Enregistrement…' : 'Enregistrer'}
+                className={`${btnPrimaryCls} px-3 sm:px-4`}
+              >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'Enregistrement…' : 'Enregistrer'}</span>
+                <span className="hidden sm:inline">{saving ? 'Enregistrement…' : 'Enregistrer'}</span>
               </button>
             </div>
           </div>
         }
       >
         {/* Title strip */}
-        <div className="px-6 lg:px-10 py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-950">
+        <div className="px-4 sm:px-6 lg:px-10 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-950">
           <input
             type="text"
             value={title}
@@ -249,28 +255,33 @@ export function NoteFullscreenModal({
               setDirty(true);
             }}
             placeholder="Titre de votre note de cours…"
-            className="w-full max-w-[1200px] mx-auto block font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white bg-transparent border-0 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
+            className="w-full max-w-[1200px] mx-auto block font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white bg-transparent border-0 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
           />
-          <div className="mt-2 sm:hidden flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
-            {(
-              [
-                { id: 'edit', label: 'Édition' },
-                { id: 'preview', label: 'Lecture' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMode(tab.id)}
-                className={`px-3 py-1 text-xs font-medium rounded-md ${
-                  mode === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="mt-2 md:hidden flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
+              {(
+                [
+                  { id: 'edit', label: 'Édition' },
+                  { id: 'preview', label: 'Lecture' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMode(tab.id)}
+                  className={`px-3 py-1 text-xs font-medium rounded-md ${
+                    mode === tab.id || (mode === 'split' && tab.id === 'edit')
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+              {words} mots · {minutes} min
+            </span>
           </div>
         </div>
 
@@ -279,7 +290,7 @@ export function NoteFullscreenModal({
           {(mode === 'edit' || mode === 'split') && (
             <div
               className={`${
-                mode === 'split' ? 'w-full sm:w-1/2 border-r border-slate-200 dark:border-slate-800' : 'w-full'
+                mode === 'split' ? 'w-full md:w-1/2 md:border-r border-slate-200 dark:border-slate-800' : 'w-full'
               } flex flex-col min-h-0 bg-slate-50/60 dark:bg-slate-950`}
             >
               <textarea
@@ -290,7 +301,7 @@ export function NoteFullscreenModal({
                   setDirty(true);
                 }}
                 placeholder="Écrivez votre note en Markdown (# Titre, **gras**, - liste, ```code```)…"
-                className="flex-1 w-full resize-none bg-transparent p-6 lg:px-10 text-[15px] leading-[1.7] font-mono text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                className="flex-1 w-full resize-none bg-transparent p-4 sm:p-6 lg:px-10 text-[15px] leading-[1.7] font-mono text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400 dark:placeholder:text-slate-600"
               />
             </div>
           )}
@@ -298,8 +309,8 @@ export function NoteFullscreenModal({
           {(mode === 'preview' || mode === 'split') && (
             <div
               className={`${
-                mode === 'split' ? 'hidden sm:block sm:w-1/2' : 'w-full'
-              } overflow-y-auto bg-white dark:bg-slate-950 p-6 lg:p-10`}
+                mode === 'split' ? 'hidden md:block md:w-1/2' : 'w-full'
+              } overflow-y-auto bg-white dark:bg-slate-950 p-4 sm:p-6 lg:p-10`}
             >
               <div className={mode === 'preview' ? 'max-w-[760px] mx-auto' : 'max-w-[720px]'}>
                 <MarkdownView content={content} />

@@ -176,22 +176,22 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
           className="absolute inset-0 w-full h-full object-cover object-center opacity-70"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-slate-950/40" />
-        <div className="relative p-6 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div className="relative p-5 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium text-blue-200">
+            <p className="text-xs font-medium text-blue-200 leading-relaxed">
               Inspiration technologique · {sourceCaption}
             </p>
-            <h1 className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight headline-balance">
+            <h1 className="mt-2 font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight headline-balance">
               Motivation
             </h1>
-            <p className="mt-2.5 text-[15px] text-slate-200 leading-relaxed">
+            <p className="mt-2.5 text-sm sm:text-[15px] text-slate-200 leading-relaxed">
               Prenez quelques minutes entre deux sessions de révision pour explorer des conférences d’ingénierie, de recherche et de méthode.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-white text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-white text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 w-full sm:w-fit"
           >
             <Plus className="w-4 h-4" />
             <span>Ajouter une vidéo</span>
@@ -224,9 +224,9 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
             e.preventDefault();
             setSubmittedQuery(query);
           }}
-          className="flex items-center gap-2 w-full sm:w-80"
+          className="flex items-center gap-2 w-full sm:max-w-md xl:w-96 shrink-0"
         >
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -239,8 +239,9 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
             />
           </div>
-          <button type="submit" className={btnSecondaryCls}>
-            Chercher
+          <button type="submit" aria-label="Rechercher" className={`${btnSecondaryCls} px-3 sm:px-4`}>
+            <Search className="w-4 h-4 sm:hidden" />
+            <span className="hidden sm:inline">Chercher</span>
           </button>
           <button
             type="button"
@@ -256,7 +257,7 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
 
       {/* Video Grid */}
       {loading ? (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5 animate-pulse">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 animate-pulse">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <div className="aspect-video bg-slate-200 dark:bg-slate-800" />
@@ -279,7 +280,7 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
           </p>
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
           {displayList.map((video) => {
             const isSaved = savedSet.has(video.videoId);
             const showFallback = failedThumbs[video.videoId];
@@ -506,11 +507,11 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
               className={inputCls}
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
-            <button type="button" onClick={() => setAddOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setAddOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               Enregistrer
             </button>
           </div>

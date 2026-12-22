@@ -55,7 +55,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 underline underline-offset-2 hover:text-blue-800 dark:hover:text-blue-300"
+              className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 underline underline-offset-2 hover:text-blue-800 dark:hover:text-blue-300 break-words [overflow-wrap:anywhere]"
             >
               {linkMatch[1]}
               <ExternalLink className="w-3 h-3 shrink-0" />
@@ -313,7 +313,7 @@ export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
   }
 
   return (
-    <div className={`max-w-[72ch] ${className}`}>
+    <div className={`w-full max-w-[72ch] break-words [overflow-wrap:anywhere] ${className}`}>
       {blocks.length > 0 ? (
         blocks
       ) : (

@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { SoraLogo } from './SoraLogo';
-import { AfricanLeadersHero } from './AfricanLeadersHero';
 import { btnPrimaryCls, inputCls, labelCls } from './FlowbiteUI';
 import { apiFetch, setAuthToken } from '../lib/api';
 import type { ActiveRoute, AuthStatus } from '../types';
@@ -28,6 +27,7 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [selectedDest, setSelectedDest] = useState<(typeof DESTINATIONS)[number] | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   const isSetup = authStatus.mode === 'setup';
@@ -79,7 +79,7 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Top Bar Contract: clean single row with working buttons */}
-      <header className="w-full max-w-[1440px] mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8 border-b border-slate-200/80 dark:border-slate-800/80">
+      <header className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8 border-b border-slate-200/80 dark:border-slate-800/80">
         <button
           type="button"
           onClick={() => focusGateFor(null)}
@@ -120,31 +120,31 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
       </header>
 
       {/* Main Split Hero */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 lg:px-10 py-8 lg:py-10 flex flex-col justify-center gap-10">
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10 flex flex-col justify-center gap-8 sm:gap-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Left: Brand Showcase + Password Gate */}
-          <div className="lg:col-span-6 flex flex-col justify-between gap-8 py-2">
+          <div className="lg:col-span-6 flex flex-col justify-between gap-6 sm:gap-8 py-1 sm:py-2">
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide mb-4">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide mb-3 sm:mb-4">
                 Espace académique personnel · Année 2026–2027
               </p>
               <h1
                 className="font-display font-bold tracking-[-0.035em] text-slate-900 dark:text-white leading-[1.03] headline-balance"
-                style={{ fontSize: 'clamp(2.75rem, 5vw, 4.25rem)' }}
+                style={{ fontSize: 'clamp(2.5rem, 6vw, 4.25rem)' }}
               >
                 Sora
                 <span className="text-blue-700 dark:text-blue-400">+</span>
               </h1>
-              <p className="mt-4 text-lg sm:text-xl font-display font-medium text-slate-700 dark:text-slate-200 leading-snug max-w-xl headline-balance">
+              <p className="mt-3 sm:mt-4 text-base sm:text-xl font-display font-medium text-slate-700 dark:text-slate-200 leading-snug max-w-xl headline-balance">
                 Vos notes de cours, vos documents et votre mémoire réunis sous un seul horizon clair.
               </p>
-              <p className="mt-3 text-[15px] leading-relaxed text-slate-600 dark:text-slate-400 max-w-lg">
+              <p className="mt-2.5 sm:mt-3 text-sm sm:text-[15px] leading-relaxed text-slate-600 dark:text-slate-400 max-w-lg">
                 Organisez chaque semestre par Unités d’Enseignement, lisez en plein écran sans distraction et structurez sereinement votre soutenance.
               </p>
             </div>
 
             {/* Password Gate Card (single elevation) */}
-            <div className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-7">
+            <div className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-7">
               <div className="flex items-center gap-2.5 mb-1.5">
                 {isSetup ? (
                   <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
@@ -230,16 +230,33 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
             </div>
           </div>
 
-          {/* Right: Animated Fusion of Cheikh Anta Diop, Patrice Lumumba, Nelson Mandela & Thomas Sankara */}
-          <AfricanLeadersHero />
+          {/* Right: Bare cutout portrait of Sora holding her baby boy — no frame */}
+          <div className="lg:col-span-6 flex items-center justify-center lg:justify-end">
+            {imgFailed ? (
+              <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
+                <SoraLogo size="lg" />
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Portrait de Sora
+                </p>
+              </div>
+            ) : (
+              <img
+                src="/assets/aistudio/sora_baby_cutout.png"
+                alt="Portrait détouré de Sora souriante tenant son bébé garçon dans ses deux mains, tous deux vêtus de la même tenue indigo à motifs blancs"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full max-w-[300px] sm:max-w-[400px] lg:max-w-[520px] xl:max-w-[560px] h-auto object-contain object-bottom origin-bottom animate-portrait-breathe select-none"
+              />
+            )}
+          </div>
         </div>
 
         {/* Full-width clickable overview row below split */}
-        <section className="grid sm:grid-cols-3 gap-6 pt-8 border-t border-slate-200 dark:border-slate-800">
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 pt-6 sm:pt-8 border-t border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={() => focusGateFor(DESTINATIONS[0])}
-            className="text-left group rounded-lg p-2 -m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
+            className="text-left group rounded-lg p-3 sm:p-2 sm:-m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
           >
             <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
               01. Semestres &amp; UE
@@ -251,7 +268,7 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
           <button
             type="button"
             onClick={() => focusGateFor(DESTINATIONS[2])}
-            className="text-left group rounded-lg p-2 -m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
+            className="text-left group rounded-lg p-3 sm:p-2 sm:-m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
           >
             <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
               02. Espace Soutenance
@@ -263,7 +280,7 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
           <button
             type="button"
             onClick={() => focusGateFor(DESTINATIONS[3])}
-            className="text-left group rounded-lg p-2 -m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
+            className="text-left group rounded-lg p-3 sm:p-2 sm:-m-2 hover:bg-slate-100/80 dark:hover:bg-slate-900 transition-colors"
           >
             <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
               03. Section Motivation

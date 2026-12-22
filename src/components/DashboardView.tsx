@@ -58,7 +58,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate({ view: 'soutenance' })}
-          className="lg:col-span-5 group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left min-h-[210px] bg-slate-900"
+          className="lg:col-span-5 group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 text-left min-h-[190px] sm:min-h-[210px] bg-slate-900"
         >
           <img
             src={THESIS_BANNER}
@@ -67,7 +67,7 @@ export function DashboardView({
             className="w-full h-full object-cover absolute inset-0 transition-transform duration-500 group-hover:scale-[1.03]"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-slate-950/20" />
-          <div className="relative h-full p-6 flex flex-col justify-between">
+          <div className="relative h-full p-5 sm:p-6 flex flex-col justify-between">
             <p className="text-xs font-medium text-blue-200">
               Soutenance de mémoire
               {remainingDays !== null && remainingDays >= 0 ? ` · J-${remainingDays}` : ''}
@@ -94,7 +94,7 @@ export function DashboardView({
       </div>
 
       {/* Quiet Key Metrics Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-slate-200 dark:border-slate-800 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+      <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-slate-200 dark:border-slate-800">
         {[
           { label: 'Semestres', value: counts.semesters, detail: `${counts.ues} unités d’enseignement` },
           { label: 'Notes rédigées', value: counts.notes, detail: 'Lecture & édition plein écran' },
@@ -105,12 +105,19 @@ export function DashboardView({
             detail: `${thesis.totalWords.toLocaleString('fr-FR')} mots écrits`,
           },
         ].map((metric, idx) => (
-          <div key={metric.label} className={`py-5 ${idx > 0 ? 'lg:pl-6' : ''} ${idx < 3 ? 'lg:pr-6' : ''}`}>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{metric.label}</p>
-            <p className="mt-1 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
+          <div
+            key={metric.label}
+            className={`py-4 sm:py-5 min-w-0 ${
+              idx % 2 === 1 ? 'border-l border-slate-200 dark:border-slate-800 pl-4 sm:pl-6' : 'pr-4 sm:pr-6'
+            } ${
+              idx >= 2 ? 'border-t lg:border-t-0 border-slate-200 dark:border-slate-800' : ''
+            } ${idx === 2 ? 'lg:border-l lg:pl-6' : ''}`}
+          >
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">{metric.label}</p>
+            <p className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
               {metric.value}
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{metric.detail}</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-snug">{metric.detail}</p>
           </div>
         ))}
       </section>
@@ -119,8 +126,8 @@ export function DashboardView({
       <div className="grid xl:grid-cols-12 gap-8 items-start">
         {/* Semesters & UEs */}
         <section className="xl:col-span-7 space-y-5">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
               Semestres &amp; Unités d’Enseignement
             </h2>
             <button
@@ -137,7 +144,7 @@ export function DashboardView({
               const semUes = ues.filter((u) => u.semester_id === sem.id);
               return (
                 <div key={sem.id} className="space-y-3">
-                  <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-slate-200 dark:border-slate-800 pb-2">
                     <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                       {sem.code} · {sem.title.replace(/^Semestre \d+\s*[—-]\s*/i, '')}
                     </h3>

@@ -277,10 +277,10 @@ export function UeView({
       </div>
 
       {/* Controls Bar: Segmented Tabs + Search + View Switch */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
           {mode === 'ue' && (
-            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit max-w-full shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('notes')}
@@ -306,7 +306,7 @@ export function UeView({
             </div>
           )}
 
-          <div className="relative flex-1 sm:w-72">
+          <div className="relative w-full sm:max-w-xs min-w-0 flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -354,7 +354,7 @@ export function UeView({
       {effectiveTab === 'notes' ? (
         filteredNotes.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden grid md:grid-cols-12 items-center">
-            <div className="md:col-span-7 p-8 sm:p-10">
+            <div className="md:col-span-7 p-6 sm:p-10">
               <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Aucune note trouvée
               </h3>
@@ -391,7 +391,7 @@ export function UeView({
             </div>
           </div>
         ) : layout === 'grid' ? (
-          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
             {filteredNotes.map((note) => {
               const snippet = note.content
                 .replace(/```[\s\S]*?```/g, ' ')
@@ -432,7 +432,7 @@ export function UeView({
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <table className="w-full text-sm text-left">
+            <table className="w-full min-w-[520px] text-sm text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                 <tr>
                   <th className="px-4 py-3">Titre</th>
@@ -497,7 +497,7 @@ export function UeView({
           </div>
         </div>
       ) : layout === 'grid' ? (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
           {filteredDocs.map((doc) => (
             <button
               key={doc.id}
@@ -534,7 +534,7 @@ export function UeView({
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <table className="w-full text-sm text-left">
+          <table className="w-full min-w-[560px] text-sm text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
               <tr>
                 <th className="px-4 py-3">Document</th>
@@ -701,11 +701,11 @@ export function UeView({
             />
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-3">
-            <button type="button" onClick={() => setDocModalOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setDocModalOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" disabled={uploading} className={btnPrimaryCls}>
+            <button type="submit" disabled={uploading} className={`${btnPrimaryCls} w-full sm:w-auto`}>
               {uploading ? 'Importation…' : 'Enregistrer'}
             </button>
           </div>

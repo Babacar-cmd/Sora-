@@ -450,7 +450,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       </section>
 
       {/* Progress Row */}
-      <section className="no-print grid sm:grid-cols-3 gap-6 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <section className="no-print grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 pb-6 border-b border-slate-200 dark:border-slate-800">
         <div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Volume rédigé</p>
           <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
@@ -536,7 +536,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
           </button>
         )}
         {tab === 'manuscript' && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button type="button" onClick={handleExportThesisMd} className={btnSecondaryCls}>
               <Download className="w-4 h-4" />
               <span>Exporter (.md)</span>
@@ -579,7 +579,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
                   </div>
                 </button>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center justify-end sm:justify-start gap-1.5 sm:gap-2 shrink-0">
                   <div className="hidden md:block w-24 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full ${
@@ -623,7 +623,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       {/* TAB 2: Bibliographie */}
       {tab === 'biblio' && (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <table className="w-full text-sm text-left">
+          <table className="w-full min-w-[580px] text-sm text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
               <tr>
                 <th className="px-4 py-3">Auteurs &amp; Titre</th>
@@ -698,37 +698,41 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
         <div className="space-y-6">
           <form
             onSubmit={handleAddTask}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row gap-3"
+            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col lg:flex-row gap-3"
           >
-            <select
-              aria-label="Phase"
-              value={taskPhase}
-              onChange={(e) => setTaskPhase(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
-            >
-              {PHASES.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Ajouter une étape de préparation (ex. Répéter la démonstration en 3 minutes)…"
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
-            />
-            <input
-              type="date"
-              aria-label="Échéance"
-              value={taskDate}
-              onChange={(e) => setTaskDate(e.target.value)}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
-            />
-            <button type="submit" className={btnPrimaryCls}>
-              Ajouter
-            </button>
+            <div className="flex flex-col sm:flex-row gap-3 flex-1 min-w-0">
+              <select
+                aria-label="Phase"
+                value={taskPhase}
+                onChange={(e) => setTaskPhase(e.target.value)}
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600 sm:w-40 shrink-0"
+              >
+                {PHASES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="Ajouter une étape de préparation (ex. Répéter la démo)…"
+                className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <input
+                type="date"
+                aria-label="Échéance"
+                value={taskDate}
+                onChange={(e) => setTaskDate(e.target.value)}
+                className="w-full sm:w-auto rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
+              />
+              <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
+                Ajouter
+              </button>
+            </div>
           </form>
 
           <div className="grid md:grid-cols-2 gap-5">
@@ -798,12 +802,12 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
 
       {/* TAB 4: Printable Manuscript */}
       {tab === 'manuscript' && (
-        <article className="print-container max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 sm:p-12 space-y-10">
-          <header className="text-center border-b border-slate-200 dark:border-slate-800 pb-10">
+        <article className="print-container max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 lg:p-12 space-y-8 sm:space-y-10">
+          <header className="text-center border-b border-slate-200 dark:border-slate-800 pb-8 sm:pb-10">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {data.meta.institution}
             </p>
-            <h1 className="mt-4 font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white headline-balance">
+            <h1 className="mt-4 font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 dark:text-white headline-balance">
               {data.meta.title}
             </h1>
             {data.meta.subtitle && (
@@ -867,13 +871,13 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
         onClose={() => setActiveChapter(null)}
         ariaLabel={activeChapter ? `Chapitre ${activeChapter.number} : ${activeChapter.title}` : 'Chapitre'}
         header={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setActiveChapter(null)}
                 aria-label="Fermer l’éditeur de chapitre"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -881,20 +885,20 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
                 aria-label="Statut du chapitre"
                 value={chStatus}
                 onChange={(e) => setChStatus(e.target.value as ChapterStatus)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 min-w-0"
               >
                 <option value="à_faire">À faire</option>
                 <option value="en_cours">En rédaction</option>
                 <option value="révision">En révision</option>
                 <option value="terminé">Terminé</option>
               </select>
-              <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                 {countWords(chContent).toLocaleString('fr-FR')} / {chTarget.toLocaleString('fr-FR')} mots
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="hidden sm:flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="hidden md:flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
                 {(
                   [
                     { id: 'edit', label: 'Édition' },
@@ -906,7 +910,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
                     key={m.id}
                     type="button"
                     onClick={() => setChMode(m.id)}
-                    className={`px-3 py-1 text-xs font-medium rounded-md ${
+                    className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
                       chMode === m.id
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400'
@@ -919,41 +923,48 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               <button
                 type="button"
                 onClick={() => setShowJuryDrawer((v) => !v)}
-                className={`${btnGhostCls} ${showJuryDrawer ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400' : ''}`}
+                className={`${btnGhostCls} px-2.5 sm:px-3 ${showJuryDrawer ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400' : ''}`}
               >
-                Notes jury
+                <span className="sm:hidden">Jury</span>
+                <span className="hidden sm:inline">Notes jury</span>
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteCh(true)}
                 aria-label="Supprimer le chapitre"
-                className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                className="p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
-              <button type="button" disabled={chSaving} onClick={handleSaveChapter} className={btnPrimaryCls}>
+              <button
+                type="button"
+                disabled={chSaving}
+                onClick={handleSaveChapter}
+                aria-label={chSaving ? 'Enregistrement…' : 'Enregistrer'}
+                className={`${btnPrimaryCls} px-3 sm:px-4`}
+              >
                 <Save className="w-4 h-4" />
-                <span>{chSaving ? 'Enregistrement…' : 'Enregistrer'}</span>
+                <span className="hidden sm:inline">{chSaving ? 'Enregistrement…' : 'Enregistrer'}</span>
               </button>
             </div>
           </div>
         }
       >
-        <div className="px-6 lg:px-10 py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-950 space-y-2.5">
-          <div className="flex items-center gap-3">
+        <div className="px-4 sm:px-6 lg:px-10 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-950 space-y-2.5">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <input
               type="text"
               aria-label="Numéro du chapitre"
               value={chNumber}
               onChange={(e) => setChNumber(e.target.value)}
-              className="w-16 font-mono text-lg font-semibold text-blue-700 dark:text-blue-400 bg-transparent outline-none"
+              className="w-12 sm:w-16 font-mono text-base sm:text-lg font-semibold text-blue-700 dark:text-blue-400 bg-transparent outline-none shrink-0"
             />
             <input
               type="text"
               aria-label="Titre du chapitre"
               value={chTitle}
               onChange={(e) => setChTitle(e.target.value)}
-              className="flex-1 font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white bg-transparent outline-none"
+              className="flex-1 min-w-0 font-display text-xl sm:text-2xl lg:text-3xl font-bold text-slate-900 dark:text-white bg-transparent outline-none"
             />
             <input
               type="number"
@@ -962,45 +973,50 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               step={100}
               value={chTarget}
               onChange={(e) => setChTarget(Number(e.target.value))}
-              className="hidden sm:block w-24 text-right font-mono text-xs text-slate-500 bg-transparent outline-none border-b border-slate-200 dark:border-slate-700 py-1"
+              className="hidden sm:block w-24 text-right font-mono text-xs text-slate-500 bg-transparent outline-none border-b border-slate-200 dark:border-slate-700 py-1 shrink-0"
               title="Objectif de mots pour ce chapitre"
             />
           </div>
-          <div className="sm:hidden flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
-            {(
-              [
-                { id: 'edit', label: 'Édition' },
-                { id: 'preview', label: 'Lecture' },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setChMode(m.id)}
-                className={`px-3 py-1 text-xs font-medium rounded-md ${
-                  chMode === m.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="md:hidden flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
+              {(
+                [
+                  { id: 'edit', label: 'Édition' },
+                  { id: 'preview', label: 'Lecture' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setChMode(m.id)}
+                  className={`px-3 py-1 text-xs font-medium rounded-md ${
+                    chMode === m.id || (chMode === 'split' && m.id === 'edit')
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {countWords(chContent).toLocaleString('fr-FR')} / {chTarget.toLocaleString('fr-FR')} mots
+            </span>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 flex">
+        <div className="relative flex-1 min-h-0 flex">
           {(chMode === 'edit' || chMode === 'split') && (
             <div
               className={`${
-                chMode === 'split' ? 'w-full sm:w-1/2 border-r border-slate-200 dark:border-slate-800' : 'w-full'
+                chMode === 'split' ? 'w-full md:w-1/2 md:border-r border-slate-200 dark:border-slate-800' : 'w-full'
               } flex flex-col min-h-0 bg-slate-50/60 dark:bg-slate-950`}
             >
               <textarea
                 aria-label="Contenu du chapitre en Markdown"
                 value={chContent}
                 onChange={(e) => setChContent(e.target.value)}
-                className="flex-1 w-full resize-none bg-transparent p-6 lg:px-10 text-[15px] leading-[1.7] font-mono text-slate-800 dark:text-slate-100 outline-none"
+                className="flex-1 w-full resize-none bg-transparent p-4 sm:p-6 lg:px-10 text-[15px] leading-[1.7] font-mono text-slate-800 dark:text-slate-100 outline-none"
               />
             </div>
           )}
@@ -1008,8 +1024,8 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
           {(chMode === 'preview' || chMode === 'split') && (
             <div
               className={`${
-                chMode === 'split' ? 'hidden sm:block sm:w-1/2' : 'w-full'
-              } overflow-y-auto p-6 lg:p-10 bg-white dark:bg-slate-950`}
+                chMode === 'split' ? 'hidden md:block md:w-1/2' : 'w-full'
+              } overflow-y-auto p-4 sm:p-6 lg:p-10 bg-white dark:bg-slate-950`}
             >
               <div className={chMode === 'preview' ? 'max-w-[760px] mx-auto' : 'max-w-[720px]'}>
                 <MarkdownView content={chContent} />
@@ -1018,10 +1034,20 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
           )}
 
           {showJuryDrawer && (
-            <aside className="w-80 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col gap-3">
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                Notes pour le jury &amp; questions probables
-              </h3>
+            <aside className="absolute inset-0 z-20 lg:static lg:inset-auto lg:w-80 lg:shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                  Notes pour le jury &amp; questions probables
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowJuryDrawer(false)}
+                  aria-label="Fermer les notes jury"
+                  className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Gardez ici vos arguments oraux, transitions et réponses aux objections attendues.
               </p>
@@ -1159,11 +1185,11 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               className={inputCls}
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
-            <button type="button" onClick={() => setMetaOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setMetaOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               Enregistrer
             </button>
           </div>
@@ -1173,7 +1199,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       {/* New Chapter Modal */}
       <Modal open={newChOpen} onClose={() => setNewChOpen(false)} title="Nouveau chapitre">
         <form onSubmit={handleCreateChapter} className="space-y-4">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="nch-num" className={labelCls}>
                 N°
@@ -1186,7 +1212,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
                 className={inputCls}
               />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label htmlFor="nch-target" className={labelCls}>
                 Objectif mots
               </label>
@@ -1215,11 +1241,11 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               required
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
-            <button type="button" onClick={() => setNewChOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setNewChOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               Ajouter
             </button>
           </div>
@@ -1256,7 +1282,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               required
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ref-year" className={labelCls}>
                 Année
@@ -1308,11 +1334,11 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
               className={inputCls}
             />
           </div>
-          <div className="pt-2 flex justify-end gap-3">
-            <button type="button" onClick={() => setRefOpen(false)} className={btnSecondaryCls}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button type="button" onClick={() => setRefOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
               Annuler
             </button>
-            <button type="submit" className={btnPrimaryCls}>
+            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
               Enregistrer
             </button>
           </div>
