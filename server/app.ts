@@ -325,6 +325,7 @@ app.post('/api/ues', requireAuth, (req: Request, res: Response) => {
   const semesterId = Number(req.body?.semester_id);
   const code = typeof req.body?.code === 'string' ? req.body.code.trim().slice(0, 24) : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 140) : '';
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim().slice(0, 120) : '';
   const professor = typeof req.body?.professor === 'string' ? req.body.professor.trim().slice(0, 120) : '';
   const credits = Number.isFinite(Number(req.body?.credits)) ? Math.max(0, Math.min(30, Number(req.body.credits))) : 4;
   const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 500) : '';
@@ -344,10 +345,10 @@ app.post('/api/ues', requireAuth, (req: Request, res: Response) => {
 
   const result = db
     .prepare(
-      `INSERT INTO ues (semester_id, code, title, professor, credits, description, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ues (semester_id, code, title, subject, professor, credits, description, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(semesterId, code, title, professor, credits, description, maxOrderRow.m + 1, new Date().toISOString());
+    .run(semesterId, code, title, subject, professor, credits, description, maxOrderRow.m + 1, new Date().toISOString());
 
   res.status(201).json(db.prepare('SELECT * FROM ues WHERE id = ?').get(Number(result.lastInsertRowid)));
 });
@@ -360,6 +361,7 @@ app.put('/api/ues/:id', requireAuth, (req: Request, res: Response) => {
   }
   const code = typeof req.body?.code === 'string' ? req.body.code.trim().slice(0, 24) : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 140) : '';
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim().slice(0, 120) : '';
   const professor = typeof req.body?.professor === 'string' ? req.body.professor.trim().slice(0, 120) : '';
   const credits = Number.isFinite(Number(req.body?.credits)) ? Math.max(0, Math.min(30, Number(req.body.credits))) : 4;
   const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 500) : '';
@@ -369,8 +371,8 @@ app.put('/api/ues/:id', requireAuth, (req: Request, res: Response) => {
     return;
   }
   db.prepare(
-    'UPDATE ues SET code = ?, title = ?, professor = ?, credits = ?, description = ? WHERE id = ?'
-  ).run(code, title, professor, credits, description, id);
+    'UPDATE ues SET code = ?, title = ?, subject = ?, professor = ?, credits = ?, description = ? WHERE id = ?'
+  ).run(code, title, subject, professor, credits, description, id);
   const updated = db.prepare('SELECT * FROM ues WHERE id = ?').get(id);
   if (!updated) {
     res.status(404).json({ error: 'UE introuvable.' });

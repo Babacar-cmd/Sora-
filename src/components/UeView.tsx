@@ -219,7 +219,7 @@ export function UeView({
         <div className="min-w-0">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             {mode === 'ue' && ue
-              ? `${ue.code} · ${ue.credits} ECTS${ue.professor ? ` · ${ue.professor}` : ''}`
+              ? `${ue.code}${ue.subject ? ` · ${ue.subject}` : ''} · ${ue.credits} ECTS${ue.professor ? ` · ${ue.professor}` : ''}`
               : mode === 'all-notes'
                 ? `${filteredNotes.length} fiche${filteredNotes.length > 1 ? 's' : ''} de cours`
                 : `${filteredDocs.length} ressource${filteredDocs.length > 1 ? 's' : ''} enregistrée${filteredDocs.length > 1 ? 's' : ''}`}

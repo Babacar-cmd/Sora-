@@ -175,6 +175,11 @@ export function DashboardView({
                           <h4 className="mt-1.5 font-display text-[15px] font-semibold text-slate-900 dark:text-white leading-snug group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors line-clamp-2">
                             {ue.title}
                           </h4>
+                          {ue.subject && (
+                            <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
+                              {ue.subject}
+                            </p>
+                          )}
                           <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                             {ue.note_count ?? 0} note{(ue.note_count ?? 0) > 1 ? 's' : ''} · {ue.doc_count ?? 0} document
                             {(ue.doc_count ?? 0) > 1 ? 's' : ''}

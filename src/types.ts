@@ -22,6 +22,7 @@ export interface UE {
   semester_id: number;
   code: string;
   title: string;
+  subject: string;
   professor: string;
   credits: number;
   description: string;

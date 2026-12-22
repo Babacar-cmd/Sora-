@@ -55,6 +55,7 @@ export function initSchema(): void {
       semester_id INTEGER NOT NULL,
       code TEXT NOT NULL,
       title TEXT NOT NULL,
+      subject TEXT NOT NULL DEFAULT '',
       professor TEXT NOT NULL DEFAULT '',
       credits INTEGER NOT NULL DEFAULT 4,
       description TEXT NOT NULL DEFAULT '',
@@ -148,6 +149,11 @@ export function initSchema(): void {
       saved_at TEXT NOT NULL
     );
   `);
+
+  const ueCols = db.prepare('PRAGMA table_info(ues)').all() as Array<{ name: string }>;
+  if (!ueCols.some((c) => c.name === 'subject')) {
+    db.exec("ALTER TABLE ues ADD COLUMN subject TEXT NOT NULL DEFAULT '';");
+  }
 }
 
 export function hashPassword(password: string): string {

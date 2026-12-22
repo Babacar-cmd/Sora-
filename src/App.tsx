@@ -115,6 +115,7 @@ export default function App() {
     semester_id: 0,
     code: '',
     title: '',
+    subject: '',
     professor: '',
     credits: 4,
     description: '',
@@ -321,7 +322,7 @@ export default function App() {
 
   const openCreateUe = (semesterId: number) => {
     setEditingUe(null);
-    setUeForm({ semester_id: semesterId, code: '', title: '', professor: '', credits: 4, description: '' });
+    setUeForm({ semester_id: semesterId, code: '', title: '', subject: '', professor: '', credits: 4, description: '' });
     setUeModalOpen(true);
   };
 
@@ -331,6 +332,7 @@ export default function App() {
       semester_id: ue.semester_id,
       code: ue.code,
       title: ue.title,
+      subject: ue.subject ?? '',
       professor: ue.professor,
       credits: ue.credits,
       description: ue.description,
@@ -910,17 +912,32 @@ export default function App() {
               required
             />
           </div>
-          <div>
-            <label htmlFor="ue-prof" className={labelCls}>
-              Enseignant(e)
-            </label>
-            <input
-              id="ue-prof"
-              type="text"
-              value={ueForm.professor}
-              onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
-              className={inputCls}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ue-subject" className={labelCls}>
+                Matière
+              </label>
+              <input
+                id="ue-subject"
+                type="text"
+                value={ueForm.subject}
+                onChange={(e) => setUeForm({ ...ueForm, subject: e.target.value })}
+                placeholder="Ex. Algorithmique"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="ue-prof" className={labelCls}>
+                Enseignant(e)
+              </label>
+              <input
+                id="ue-prof"
+                type="text"
+                value={ueForm.professor}
+                onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
+                className={inputCls}
+              />
+            </div>
           </div>
           <div>
             <label htmlFor="ue-desc" className={labelCls}>
