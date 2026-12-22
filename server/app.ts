@@ -78,6 +78,7 @@ function parseId(raw: string): number | null {
 // ---------- AUTH ROUTES ----------
 
 app.get('/api/auth/status', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const source = getPasswordSource();
   const token = getBearerToken(req);
   const authenticated = verifySession(token);

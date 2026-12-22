@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { SoraLogo } from './SoraLogo';
 import { btnPrimaryCls, inputCls, labelCls } from './FlowbiteUI';
-import { apiFetch, setAuthToken } from '../lib/api';
+import { ApiError, apiFetch, setAuthToken } from '../lib/api';
 import type { ActiveRoute, AuthStatus } from '../types';
 
 interface HomeGateProps {
@@ -12,6 +12,7 @@ interface HomeGateProps {
   dark: boolean;
   onToggleDark: () => void;
   onAuthenticated: (targetRoute?: ActiveRoute) => void;
+  onRefreshAuth?: () => void;
 }
 
 const DESTINATIONS: Array<{ label: string; route: ActiveRoute; description: string }> = [
@@ -21,17 +22,27 @@ const DESTINATIONS: Array<{ label: string; route: ActiveRoute; description: stri
   { label: 'Motivation', route: { view: 'motivation' }, description: 'la section Motivation vidéo' },
 ];
 
-export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthenticated }: HomeGateProps) {
+export function HomeGate({
+  authStatus,
+  apiError,
+  dark,
+  onToggleDark,
+  onAuthenticated,
+  onRefreshAuth,
+}: HomeGateProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [modeOverride, setModeOverride] = useState<'setup' | 'login' | null>(null);
   const [selectedDest, setSelectedDest] = useState<(typeof DESTINATIONS)[number] | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
 
-  const isSetup = authStatus.mode === 'setup';
+  const effectiveMode = modeOverride ?? authStatus.mode;
+  const isSetup = effectiveMode === 'setup';
 
   const focusGateFor = (dest: (typeof DESTINATIONS)[number] | null) => {
     setSelectedDest(dest);
@@ -42,6 +53,7 @@ export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthentic
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError('');
 
     if (isSetup) {
@@ -58,6 +70,7 @@ export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthentic
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const endpoint = isSetup ? '/api/auth/setup' : '/api/auth/login';
@@ -71,8 +84,17 @@ export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthentic
       setConfirmPassword('');
       onAuthenticated(selectedDest?.route);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Accès refusé.');
+      if (isSetup && err instanceof ApiError && err.status === 409) {
+        setModeOverride('login');
+        setConfirmPassword('');
+        setError('Un mot de passe est déjà configuré. Saisissez-le ci-dessous pour vous connecter.');
+        onRefreshAuth?.();
+        setTimeout(() => passwordInputRef.current?.focus(), 60);
+      } else {
+        setError(err instanceof Error ? err.message : 'Accès refusé.');
+      }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -227,6 +249,35 @@ export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthentic
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+
+                {isSetup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride('login');
+                      setConfirmPassword('');
+                      setError('');
+                      setTimeout(() => passwordInputRef.current?.focus(), 60);
+                    }}
+                    className="w-full text-center text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors pt-1"
+                  >
+                    Déjà un mot de passe ? Se connecter
+                  </button>
+                )}
+
+                {!isSetup && authStatus.mode === 'setup' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride('setup');
+                      setError('');
+                      setTimeout(() => passwordInputRef.current?.focus(), 60);
+                    }}
+                    className="w-full text-center text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors pt-1"
+                  >
+                    Retour à la première configuration
+                  </button>
+                )}
               </form>
             </div>
           </div>

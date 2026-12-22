@@ -132,7 +132,7 @@ export default function App() {
 
   const checkAuth = useCallback(async () => {
     try {
-      const status = await apiFetch<AuthStatus>('/api/auth/status');
+      const status = await apiFetch<AuthStatus>('/api/auth/status', { cache: 'no-store' });
       setAuthError('');
       setAuthStatus(status);
     } catch (err) {
@@ -381,6 +381,7 @@ export default function App() {
           dark={dark}
           onToggleDark={() => setDark((d) => !d)}
           onAuthenticated={handleAuthenticated}
+          onRefreshAuth={checkAuth}
         />
         <ToastStack
           toasts={toasts}
