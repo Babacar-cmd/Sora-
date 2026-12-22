@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DEFAULT_DATA_DIR = path.resolve(process.cwd(), 'data');
+const DEFAULT_DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'sora-data')
+  : path.resolve(process.cwd(), 'data');
 export const DB_PATH = process.env.SORA_DB_PATH
   ? path.resolve(process.env.SORA_DB_PATH)
   : path.join(DEFAULT_DATA_DIR, 'sora.sqlite');
@@ -31,6 +33,11 @@ export function initSchema(): void {
       token_hash TEXT PRIMARY KEY,
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      token_hash TEXT PRIMARY KEY,
+      revoked_at INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS semesters (
@@ -174,12 +181,40 @@ export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
+const ephemeralSessionKey = crypto.randomBytes(32);
+
+function getSessionSigningKey(): Buffer | null {
+  const explicitSecret = (process.env.SORA_SESSION_SECRET ?? '').trim();
+  if (explicitSecret.length > 0) {
+    return crypto.createHash('sha256').update(`sora-session:${explicitSecret}`, 'utf8').digest();
+  }
+  const envPass = (process.env.SORA_ACCESS_PASSWORD ?? '').trim();
+  if (envPass.length > 0) {
+    return crypto.createHash('sha256').update(`sora-env:${envPass}`, 'utf8').digest();
+  }
+  const storedHash = getSetting('access_password_hash');
+  if (storedHash) {
+    return crypto.createHash('sha256').update(`sora-db:${storedHash}`, 'utf8').digest();
+  }
+  return ephemeralSessionKey;
+}
+
+function signSessionPayload(payload: string): string {
+  const key = getSessionSigningKey();
+  if (!key) return '';
+  return crypto.createHmac('sha256', key).update(payload, 'utf8').digest('hex');
+}
+
 export function createSession(): string {
-  const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = hashToken(rawToken);
   const now = Date.now();
   const expiresAt = now + 1000 * 60 * 60 * 24; // 24 hours
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const payload = `v1.${expiresAt}.${nonce}`;
+  const sig = signSessionPayload(payload);
+  const rawToken = `${payload}.${sig}`;
+  const tokenHash = hashToken(rawToken);
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+  db.prepare('DELETE FROM revoked_sessions WHERE revoked_at < ?').run(now - 1000 * 60 * 60 * 48);
   db.prepare('INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)').run(
     tokenHash,
     now,
@@ -192,20 +227,52 @@ export function verifySession(rawToken: string | undefined): boolean {
   if (!rawToken || rawToken.length < 32) return false;
   const tokenHash = hashToken(rawToken);
   const now = Date.now();
+
+  const revoked = db
+    .prepare('SELECT 1 FROM revoked_sessions WHERE token_hash = ?')
+    .get(tokenHash);
+  if (revoked) return false;
+
   const row = db
     .prepare('SELECT expires_at FROM sessions WHERE token_hash = ?')
     .get(tokenHash) as { expires_at: number } | undefined;
-  if (!row) return false;
-  if (row.expires_at < now) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
-    return false;
+  if (row) {
+    if (row.expires_at < now) {
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      return false;
+    }
+    return true;
   }
-  return true;
+
+  // On Vercel serverless, allow valid HMAC-signed tokens across cold starts / instances
+  if (process.env.VERCEL) {
+    const parts = rawToken.split('.');
+    if (parts.length !== 4 || parts[0] !== 'v1') return false;
+    const [, expStr, nonce, sig] = parts;
+    if (!/^\d+$/.test(expStr) || !/^[0-9a-f]{32}$/.test(nonce) || !/^[0-9a-f]{64}$/.test(sig)) {
+      return false;
+    }
+    const expiresAt = Number(expStr);
+    if (!Number.isSafeInteger(expiresAt) || expiresAt < now) return false;
+    const expected = signSessionPayload(`v1.${expStr}.${nonce}`);
+    if (!expected || expected.length !== sig.length) return false;
+    try {
+      return crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'));
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 export function revokeSession(rawToken: string | undefined): void {
   if (!rawToken) return;
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(rawToken));
+  const tokenHash = hashToken(rawToken);
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+  db.prepare(
+    'INSERT OR REPLACE INTO revoked_sessions (token_hash, revoked_at) VALUES (?, ?)'
+  ).run(tokenHash, Date.now());
 }
 
 export function getSetting(key: string): string | null {

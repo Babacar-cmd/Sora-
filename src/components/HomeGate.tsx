@@ -8,6 +8,7 @@ import type { ActiveRoute, AuthStatus } from '../types';
 
 interface HomeGateProps {
   authStatus: AuthStatus;
+  apiError?: string;
   dark: boolean;
   onToggleDark: () => void;
   onAuthenticated: (targetRoute?: ActiveRoute) => void;
@@ -20,7 +21,7 @@ const DESTINATIONS: Array<{ label: string; route: ActiveRoute; description: stri
   { label: 'Motivation', route: { view: 'motivation' }, description: 'la section Motivation vidéo' },
 ];
 
-export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: HomeGateProps) {
+export function HomeGate({ authStatus, apiError, dark, onToggleDark, onAuthenticated }: HomeGateProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -208,9 +209,9 @@ export function HomeGate({ authStatus, dark, onToggleDark, onAuthenticated }: Ho
                   </div>
                 )}
 
-                {error && (
+                {(error || apiError) && (
                   <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {error}
+                    {error || apiError}
                   </p>
                 )}
 

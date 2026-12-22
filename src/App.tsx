@@ -68,6 +68,7 @@ export default function App() {
   }, [dark]);
 
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [authError, setAuthError] = useState<string>('');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -132,8 +133,14 @@ export default function App() {
   const checkAuth = useCallback(async () => {
     try {
       const status = await apiFetch<AuthStatus>('/api/auth/status');
+      setAuthError('');
       setAuthStatus(status);
-    } catch {
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? `Serveur API inaccessible (${err.message}).`
+          : 'Serveur API inaccessible.';
+      setAuthError(msg);
       setAuthStatus({ authenticated: false, mode: 'login', passwordSource: 'db' });
     }
   }, []);
@@ -370,6 +377,7 @@ export default function App() {
       <>
         <HomeGate
           authStatus={authStatus}
+          apiError={authError}
           dark={dark}
           onToggleDark={() => setDark((d) => !d)}
           onAuthenticated={handleAuthenticated}
