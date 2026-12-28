@@ -815,17 +815,17 @@ export function UeView({
                         setSelectedSubjectFilter(subj.id);
                         setActiveTab('notes');
                       }}
-                      className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors"
+                      className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors whitespace-nowrap"
                     >
                       {count} note{count > 1 ? 's' : ''}
                     </button>
                     <button
                       type="button"
                       onClick={() => onNewNote(ue?.id, subj.id)}
-                      className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Écrire une note</span>
+                      <span>Nouvelle note</span>
                     </button>
                   </div>
                 </div>
@@ -883,16 +883,16 @@ export function UeView({
                         </button>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onNewNote(ue?.id, subj.id)}
-                            title={`Écrire une note pour ${subj.name}`}
-                            aria-label={`Écrire une note pour ${subj.name}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors"
+                            title={`Nouvelle note pour ${subj.name}`}
+                            aria-label={`Nouvelle note pour ${subj.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Note</span>
+                            <span>Nouvelle note</span>
                           </button>
                           <button
                             type="button"
