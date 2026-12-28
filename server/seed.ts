@@ -1,10 +1,15 @@
-import { db } from './db.ts';
+import { db, getSetting, setSetting } from './db.ts';
 
 export function seedIfEmpty(): void {
   const semCountRow = db.prepare('SELECT COUNT(*) as c FROM semesters').get() as { c: number };
+  const semestersSeeded = getSetting('semesters_seeded') === '1';
   const now = new Date().toISOString();
 
-  if (semCountRow.c === 0) {
+  if (semCountRow.c > 0 && !semestersSeeded) {
+    setSetting('semesters_seeded', '1');
+  }
+
+  if (!semestersSeeded && semCountRow.c === 0) {
     const insertSem = db.prepare(
       `INSERT INTO semesters (code, title, academic_year, description, sort_order, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -362,6 +367,7 @@ Une bonne problématique relie **un constat empirique**, **une tension scientifi
       'Recherche d’articles évalués par les pairs et suivi des citations.',
       now
     );
+    setSetting('semesters_seeded', '1');
   }
 
   const thesisRow = db.prepare('SELECT COUNT(*) as c FROM thesis_meta').get() as { c: number };

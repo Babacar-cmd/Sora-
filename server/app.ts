@@ -267,6 +267,7 @@ app.post('/api/semesters', requireAuth, (req: Request, res: Response) => {
     .run(code, title, academicYear, description, maxOrderRow.m + 1, new Date().toISOString());
 
   const created = db.prepare('SELECT * FROM semesters WHERE id = ?').get(Number(result.lastInsertRowid));
+  setSetting('semesters_seeded', '1');
   res.status(201).json(created);
 });
 
@@ -297,6 +298,25 @@ app.put('/api/semesters/:id', requireAuth, (req: Request, res: Response) => {
   res.json(updated);
 });
 
+app.delete('/api/semesters', requireAuth, (_req: Request, res: Response) => {
+  const docs = db
+    .prepare("SELECT stored_name FROM documents WHERE stored_name != ''")
+    .all() as Array<{ stored_name: string }>;
+  for (const d of docs) {
+    const safePath = resolveSafeUploadPath(d.stored_name);
+    if (safePath && fs.existsSync(safePath)) {
+      try {
+        fs.unlinkSync(safePath);
+      } catch {
+        // Ignore missing or busy file
+      }
+    }
+  }
+  db.exec('DELETE FROM semesters;');
+  setSetting('semesters_seeded', '1');
+  res.json({ ok: true });
+});
+
 app.delete('/api/semesters/:id', requireAuth, (req: Request, res: Response) => {
   const id = parseId(String(req.params.id));
   if (!id) {
@@ -314,10 +334,15 @@ app.delete('/api/semesters/:id', requireAuth, (req: Request, res: Response) => {
   for (const d of docs) {
     const safePath = resolveSafeUploadPath(d.stored_name);
     if (safePath && fs.existsSync(safePath)) {
-      fs.unlinkSync(safePath);
+      try {
+        fs.unlinkSync(safePath);
+      } catch {
+        // Ignore missing or busy file
+      }
     }
   }
   db.prepare('DELETE FROM semesters WHERE id = ?').run(id);
+  setSetting('semesters_seeded', '1');
   res.json({ ok: true });
 });
 

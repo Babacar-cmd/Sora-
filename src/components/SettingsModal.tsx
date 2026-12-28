@@ -1,17 +1,26 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Download, KeyRound, Shield } from 'lucide-react';
+import { Download, KeyRound, Shield, Trash2 } from 'lucide-react';
 import { Modal, btnPrimaryCls, btnSecondaryCls, inputCls, labelCls } from './FlowbiteUI';
 import { apiFetch, apiFetchBlob } from '../lib/api';
 
 interface SettingsModalProps {
   open: boolean;
   passwordSource: 'env' | 'db' | 'none';
+  hasAcademicData?: boolean;
+  onClearAllSemesters?: () => void;
   onClose: () => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function SettingsModal({ open, passwordSource, onClose, onNotify }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  passwordSource,
+  hasAcademicData = false,
+  onClearAllSemesters,
+  onClose,
+  onNotify,
+}: SettingsModalProps) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNew, setConfirmNew] = useState('');
@@ -140,6 +149,28 @@ export function SettingsModal({ open, passwordSource, onClose, onNotify }: Setti
             </button>
           </div>
         </section>
+
+        {/* Clear semesters & UEs section */}
+        {onClearAllSemesters && (
+          <section className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-red-600 dark:text-red-400">
+              <Trash2 className="w-4 h-4" />
+              <h3>Semestres &amp; UE</h3>
+            </div>
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Supprimez tous les semestres, unités d’enseignement, notes et documents associés pour repartir d’une structure entièrement personnalisée.
+            </p>
+            <button
+              type="button"
+              disabled={!hasAcademicData}
+              onClick={onClearAllSemesters}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-300 dark:border-red-900 bg-white dark:bg-slate-900 px-4 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-45 disabled:cursor-not-allowed transition-colors w-full sm:w-auto"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Supprimer tous les semestres &amp; UE</span>
+            </button>
+          </section>
+        )}
       </div>
     </Modal>
   );
