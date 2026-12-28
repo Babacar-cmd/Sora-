@@ -1,11 +1,5 @@
-export interface AuthStatus {
-  authenticated: boolean;
-  mode: 'setup' | 'login';
-  passwordSource: 'env' | 'db' | 'none';
-}
-
 export interface Semester {
-  id: number;
+  id: string;
   code: string;
   title: string;
   academic_year: string;
@@ -18,8 +12,8 @@ export interface Semester {
 }
 
 export interface UE {
-  id: number;
-  semester_id: number;
+  id: string;
+  semester_id: string;
   code: string;
   title: string;
   subject: string;
@@ -33,8 +27,8 @@ export interface UE {
 }
 
 export interface Note {
-  id: number;
-  ue_id: number;
+  id: string;
+  ue_id: string;
   title: string;
   content: string;
   is_pinned: number;
@@ -42,13 +36,13 @@ export interface Note {
   updated_at: string;
   ue_code?: string;
   ue_title?: string;
-  semester_id?: number;
+  semester_id?: string;
   semester_code?: string;
 }
 
 export interface DocumentItem {
-  id: number;
-  ue_id: number;
+  id: string;
+  ue_id: string;
   title: string;
   doc_type: string;
   file_name: string;
@@ -60,12 +54,12 @@ export interface DocumentItem {
   has_file: number;
   ue_code?: string;
   ue_title?: string;
-  semester_id?: number;
+  semester_id?: string;
   semester_code?: string;
 }
 
 export interface ThesisMeta {
-  id: number;
+  id: string;
   title: string;
   subtitle: string;
   student_name: string;
@@ -81,7 +75,7 @@ export interface ThesisMeta {
 export type ChapterStatus = 'à_faire' | 'en_cours' | 'révision' | 'terminé';
 
 export interface ThesisChapter {
-  id: number;
+  id: string;
   number: string;
   title: string;
   status: ChapterStatus;
@@ -93,7 +87,7 @@ export interface ThesisChapter {
 }
 
 export interface ThesisTask {
-  id: number;
+  id: string;
   phase: string;
   title: string;
   due_date: string;
@@ -102,7 +96,7 @@ export interface ThesisTask {
 }
 
 export interface ThesisReference {
-  id: number;
+  id: string;
   citation_key: string;
   authors: string;
   year: string;
@@ -165,7 +159,7 @@ export interface SavedVideo {
 
 export type ActiveRoute =
   | { view: 'dashboard' }
-  | { view: 'ue'; ueId: number }
+  | { view: 'ue'; ueId: string }
   | { view: 'all-notes' }
   | { view: 'all-docs' }
   | { view: 'soutenance' }

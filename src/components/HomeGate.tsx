@@ -1,18 +1,15 @@
 import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowRight, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { signInWithPopup } from 'firebase/auth';
 import { SoraLogo } from './SoraLogo';
-import { btnPrimaryCls, inputCls, labelCls } from './FlowbiteUI';
-import { ApiError, apiFetch, setAuthToken } from '../lib/api';
-import type { ActiveRoute, AuthStatus } from '../types';
+import { btnPrimaryCls } from './FlowbiteUI';
+import { auth, googleProvider } from '../lib/firebase';
+import type { ActiveRoute } from '../types';
 
 interface HomeGateProps {
-  authStatus: AuthStatus;
-  apiError?: string;
   dark: boolean;
   onToggleDark: () => void;
   onAuthenticated: (targetRoute?: ActiveRoute) => void;
-  onRefreshAuth?: () => void;
 }
 
 const DESTINATIONS: Array<{ label: string; route: ActiveRoute; description: string }> = [
@@ -22,76 +19,39 @@ const DESTINATIONS: Array<{ label: string; route: ActiveRoute; description: stri
   { label: 'Motivation', route: { view: 'motivation' }, description: 'la section Motivation vidéo' },
 ];
 
-export function HomeGate({
-  authStatus,
-  apiError,
-  dark,
-  onToggleDark,
-  onAuthenticated,
-  onRefreshAuth,
-}: HomeGateProps) {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+export function HomeGate({ dark, onToggleDark, onAuthenticated }: HomeGateProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [modeOverride, setModeOverride] = useState<'setup' | 'login' | null>(null);
   const [selectedDest, setSelectedDest] = useState<(typeof DESTINATIONS)[number] | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
-  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const signInBtnRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
-
-  const effectiveMode = modeOverride ?? authStatus.mode;
-  const isSetup = effectiveMode === 'setup';
 
   const focusGateFor = (dest: (typeof DESTINATIONS)[number] | null) => {
     setSelectedDest(dest);
     setError('');
-    passwordInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => passwordInputRef.current?.focus(), 120);
+    signInBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => signInBtnRef.current?.focus(), 120);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     if (submittingRef.current) return;
-    setError('');
-
-    if (isSetup) {
-      if (password.length < 6) {
-        setError('Veuillez choisir un mot de passe d’au moins 6 caractères.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Les deux mots de passe ne correspondent pas.');
-        return;
-      }
-    } else if (!password) {
-      setError('Veuillez saisir votre mot de passe.');
-      return;
-    }
-
     submittingRef.current = true;
     setSubmitting(true);
+    setError('');
     try {
-      const endpoint = isSetup ? '/api/auth/setup' : '/api/auth/login';
-      const body = isSetup ? { password, confirmPassword } : { password };
-      const res = await apiFetch<{ token: string }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
-      setAuthToken(res.token);
-      setPassword('');
-      setConfirmPassword('');
+      await signInWithPopup(auth, googleProvider);
       onAuthenticated(selectedDest?.route);
     } catch (err) {
-      if (isSetup && err instanceof ApiError && err.status === 409) {
-        setModeOverride('login');
-        setConfirmPassword('');
-        setError('Un mot de passe est déjà configuré. Saisissez-le ci-dessous pour vous connecter.');
-        onRefreshAuth?.();
-        setTimeout(() => passwordInputRef.current?.focus(), 60);
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('Connexion annulée.');
+      } else if (code === 'auth/popup-blocked') {
+        setError('La fenêtre de connexion Google a été bloquée par votre navigateur.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError('Ce domaine n’est pas encore autorisé dans Firebase Authentication.');
       } else {
-        setError(err instanceof Error ? err.message : 'Accès refusé.');
+        setError('Impossible de vous connecter avec Google. Réessayez.');
       }
     } finally {
       submittingRef.current = false;
@@ -145,7 +105,7 @@ export function HomeGate({
       {/* Main Split Hero */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10 flex flex-col justify-center gap-8 sm:gap-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left: Brand Showcase + Password Gate */}
+          {/* Left: Brand Showcase + Google Sign-In Gate */}
           <div className="lg:col-span-6 flex flex-col justify-between gap-6 sm:gap-8 py-1 sm:py-2">
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide mb-3 sm:mb-4">
@@ -166,119 +126,51 @@ export function HomeGate({
               </p>
             </div>
 
-            {/* Password Gate Card (single elevation) */}
-            <div className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-7">
-              <div className="flex items-center gap-2.5 mb-1.5">
-                {isSetup ? (
+            {/* Google Sign-In Card */}
+            <div className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-7 space-y-5">
+              <div>
+                <div className="flex items-center gap-2.5 mb-1.5">
                   <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                ) : (
-                  <Lock className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                )}
-                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                  {isSetup ? 'Première configuration' : 'Accès protégé'}
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
-                {selectedDest
-                  ? `${isSetup ? 'Définissez votre mot de passe' : 'Saisissez votre mot de passe'} pour accéder directement à ${selectedDest.description}.`
-                  : isSetup
-                    ? 'Définissez le mot de passe unique qui protégera vos notes, vos fichiers et votre espace Soutenance.'
-                    : 'Saisissez votre mot de passe unique pour ouvrir votre espace personnel Sora+.'}
-              </p>
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label htmlFor="sora-password" className={labelCls}>
-                    {isSetup ? 'Nouveau mot de passe' : 'Mot de passe'}
-                  </label>
-                  <div className="relative">
-                    <input
-                      ref={passwordInputRef}
-                      id="sora-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={isSetup ? 'new-password' : 'current-password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={isSetup ? 'Minimum 6 caractères' : 'Votre mot de passe Sora+'}
-                      className={`${inputCls} pr-10`}
-                      autoFocus
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
+                  <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                    Accès synchronisé
+                  </h2>
                 </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {selectedDest
+                    ? `Connectez-vous avec Google pour ouvrir directement ${selectedDest.description}.`
+                    : 'Connectez-vous avec votre compte Google pour retrouver vos semestres, UE, notes et mémoire sur tous vos appareils.'}
+                </p>
+              </div>
 
-                {isSetup && (
-                  <div>
-                    <label htmlFor="sora-password-confirm" className={labelCls}>
-                      Confirmer le mot de passe
-                    </label>
-                    <input
-                      id="sora-password-confirm"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Répétez le mot de passe"
-                      className={inputCls}
-                    />
-                  </div>
-                )}
+              {error && (
+                <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                  {error}
+                </p>
+              )}
 
-                {(error || apiError) && (
-                  <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {error || apiError}
-                  </p>
-                )}
+              <button
+                ref={signInBtnRef}
+                type="button"
+                disabled={submitting}
+                onClick={handleGoogleSignIn}
+                className={`${btnPrimaryCls} w-full py-2.5 justify-center`}
+              >
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white text-slate-900 font-bold text-xs shrink-0">
+                  G
+                </span>
+                <span>
+                  {submitting
+                    ? 'Connexion en cours…'
+                    : selectedDest
+                      ? `Continuer vers ${selectedDest.label}`
+                      : 'Continuer avec Google'}
+                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
 
-                <button type="submit" disabled={submitting} className={`${btnPrimaryCls} w-full py-2.5`}>
-                  <span>
-                    {submitting
-                      ? 'Vérification…'
-                      : isSetup
-                        ? 'Activer et entrer dans Sora+'
-                        : selectedDest
-                          ? `Ouvrir ${selectedDest.label}`
-                          : 'Déverrouiller Sora+'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-
-                {isSetup && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride('login');
-                      setConfirmPassword('');
-                      setError('');
-                      setTimeout(() => passwordInputRef.current?.focus(), 60);
-                    }}
-                    className="w-full text-center text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors pt-1"
-                  >
-                    Déjà un mot de passe ? Se connecter
-                  </button>
-                )}
-
-                {!isSetup && authStatus.mode === 'setup' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride('setup');
-                      setError('');
-                      setTimeout(() => passwordInputRef.current?.focus(), 60);
-                    }}
-                    className="w-full text-center text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 transition-colors pt-1"
-                  >
-                    Retour à la première configuration
-                  </button>
-                )}
-              </form>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
+                Vos données sont privées et enregistrées dans votre espace Firebase Firestore. Aucun semestre n’est créé par défaut.
+              </p>
             </div>
           </div>
 

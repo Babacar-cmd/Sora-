@@ -25,7 +25,20 @@ import {
   labelCls,
 } from './FlowbiteUI';
 import { MarkdownView } from './MarkdownView';
-import { apiFetch } from '../lib/api';
+import {
+  createThesisChapter,
+  createThesisReference,
+  createThesisTask,
+  deleteThesisChapter,
+  deleteThesisReference,
+  deleteThesisTask,
+  loadThesisData,
+  reorderThesisChapters,
+  saveThesisMeta,
+  toggleThesisTask,
+  updateThesisChapter,
+} from '../lib/firestoreStore';
+import { parseFirestoreErrorMessage } from '../lib/firebase';
 import {
   chapterStatusLabel,
   copyTextSafely,
@@ -40,11 +53,12 @@ const THESIS_BANNER = '/src/assets/images/sora_thesis_cover_1797852888311.jpg';
 const PHASES = ['Rédaction', 'Relecture', 'Diaporama', 'Répétition'];
 
 interface SoutenanceViewProps {
+  userId: string;
   onThesisChanged: () => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProps) {
+export function SoutenanceView({ userId, onThesisChanged, onNotify }: SoutenanceViewProps) {
   const [data, setData] = useState<ThesisData | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'plan' | 'biblio' | 'checklist' | 'manuscript'>('plan');
@@ -92,7 +106,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     url: '',
     citation_key: '',
   });
-  const [copiedRefId, setCopiedRefId] = useState<number | null>(null);
+  const [copiedRefId, setCopiedRefId] = useState<string | null>(null);
 
   // Task form
   const [taskTitle, setTaskTitle] = useState('');
@@ -101,10 +115,10 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
 
   const loadThesis = async () => {
     try {
-      const res = await apiFetch<ThesisData>('/api/thesis');
+      const res = await loadThesisData(userId);
       setData(res);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur de chargement du mémoire.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur de chargement du mémoire.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -112,7 +126,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
 
   useEffect(() => {
     loadThesis();
-  }, []);
+  }, [userId]);
 
   const totalWords = useMemo(
     () => (data?.chapters ?? []).reduce((sum, ch) => sum + countWords(ch.content), 0),
@@ -150,16 +164,13 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
   const handleSaveMeta = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const updated = await apiFetch<ThesisData['meta']>('/api/thesis/meta', {
-        method: 'PUT',
-        body: JSON.stringify(metaForm),
-      });
+      const updated = await saveThesisMeta(userId, metaForm);
       setData((prev) => (prev ? { ...prev, meta: updated } : prev));
       setMetaOpen(false);
       onThesisChanged();
       onNotify('Informations du mémoire enregistrées.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur d’enregistrement.'), 'error');
     }
   };
 
@@ -167,16 +178,14 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     if (!activeChapter || !chTitle.trim()) return;
     setChSaving(true);
     try {
-      const updated = await apiFetch<ThesisChapter>(`/api/thesis/chapters/${activeChapter.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          number: chNumber.trim() || activeChapter.number,
-          title: chTitle.trim(),
-          status: chStatus,
-          target_words: Number(chTarget) || 2000,
-          content: chContent,
-          jury_notes: chJury,
-        }),
+      const updated = await updateThesisChapter(userId, activeChapter.id, {
+        number: chNumber.trim() || activeChapter.number,
+        title: chTitle.trim(),
+        status: chStatus,
+        target_words: Number(chTarget) || 2000,
+        content: chContent,
+        jury_notes: chJury,
+        sort_order: activeChapter.sort_order,
       });
       setActiveChapter(updated);
       setData((prev) =>
@@ -187,7 +196,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       onThesisChanged();
       onNotify('Chapitre enregistré.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur d’enregistrement.'), 'error');
     } finally {
       setChSaving(false);
     }
@@ -209,16 +218,17 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     e.preventDefault();
     if (!newChTitle.trim()) return;
     try {
-      const created = await apiFetch<ThesisChapter>('/api/thesis/chapters', {
-        method: 'POST',
-        body: JSON.stringify({
+      const created = await createThesisChapter(
+        userId,
+        {
           number: newChNumber.trim() || String((data?.chapters.length ?? 0) + 1).padStart(2, '0'),
           title: newChTitle.trim(),
           target_words: Number(newChTarget) || 2000,
           status: 'à_faire',
           content: `# ${newChTitle.trim()}\n\n`,
-        }),
-      });
+        },
+        (data?.chapters.length ?? 0) + 1
+      );
       setData((prev) => (prev ? { ...prev, chapters: [...prev.chapters, created] } : prev));
       setNewChOpen(false);
       setNewChTitle('');
@@ -226,14 +236,14 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       onThesisChanged();
       onNotify('Chapitre ajouté au plan.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur de création.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur de création.'), 'error');
     }
   };
 
   const handleDeleteChapter = async () => {
     if (!activeChapter) return;
     try {
-      await apiFetch(`/api/thesis/chapters/${activeChapter.id}`, { method: 'DELETE' });
+      await deleteThesisChapter(userId, activeChapter.id);
       const deletedId = activeChapter.id;
       setData((prev) =>
         prev ? { ...prev, chapters: prev.chapters.filter((c) => c.id !== deletedId) } : prev
@@ -243,7 +253,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       onThesisChanged();
       onNotify('Chapitre supprimé.', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Suppression impossible.'), 'error');
     }
   };
 
@@ -257,13 +267,9 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     const updatedOrder = next.map((c, idx) => ({ ...c, sort_order: idx + 1 }));
     setData({ ...data, chapters: updatedOrder });
     try {
-      await Promise.all(
-        updatedOrder.map((ch) =>
-          apiFetch(`/api/thesis/chapters/${ch.id}`, {
-            method: 'PUT',
-            body: JSON.stringify({ sort_order: ch.sort_order }),
-          })
-        )
+      await reorderThesisChapters(
+        userId,
+        updatedOrder.map((ch) => ({ id: ch.id, sort_order: ch.sort_order }))
       );
     } catch {
       loadThesis();
@@ -274,26 +280,23 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     e.preventDefault();
     if (!taskTitle.trim()) return;
     try {
-      const created = await apiFetch<ThesisTask>('/api/thesis/tasks', {
-        method: 'POST',
-        body: JSON.stringify({ phase: taskPhase, title: taskTitle.trim(), due_date: taskDate }),
+      const created = await createThesisTask(userId, {
+        phase: taskPhase,
+        title: taskTitle.trim(),
+        due_date: taskDate,
       });
       setData((prev) => (prev ? { ...prev, tasks: [created, ...prev.tasks] } : prev));
       setTaskTitle('');
       setTaskDate('');
       onNotify('Tâche ajoutée à la préparation.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur d’ajout.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur d’ajout.'), 'error');
     }
   };
 
   const handleToggleTask = async (task: ThesisTask) => {
-    const nextDone = task.is_done ? 0 : 1;
     try {
-      const updated = await apiFetch<ThesisTask>(`/api/thesis/tasks/${task.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ is_done: nextDone }),
-      });
+      const updated = await toggleThesisTask(userId, task);
       setData((prev) =>
         prev ? { ...prev, tasks: prev.tasks.map((t) => (t.id === updated.id ? updated : t)) } : prev
       );
@@ -302,9 +305,9 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     }
   };
 
-  const handleDeleteTask = async (taskId: number) => {
+  const handleDeleteTask = async (taskId: string) => {
     try {
-      await apiFetch(`/api/thesis/tasks/${taskId}`, { method: 'DELETE' });
+      await deleteThesisTask(userId, taskId);
       setData((prev) =>
         prev ? { ...prev, tasks: prev.tasks.filter((t) => t.id !== taskId) } : prev
       );
@@ -317,10 +320,7 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
     e.preventDefault();
     if (!refForm.authors.trim() || !refForm.title.trim()) return;
     try {
-      const created = await apiFetch<ThesisReference>('/api/thesis/references', {
-        method: 'POST',
-        body: JSON.stringify(refForm),
-      });
+      const created = await createThesisReference(userId, refForm);
       setData((prev) =>
         prev ? { ...prev, references: [created, ...prev.references] } : prev
       );
@@ -328,13 +328,13 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       setRefForm({ authors: '', year: '2026', title: '', venue: '', url: '', citation_key: '' });
       onNotify('Référence bibliographique ajoutée.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur d’ajout.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur d’ajout.'), 'error');
     }
   };
 
-  const handleDeleteReference = async (refId: number) => {
+  const handleDeleteReference = async (refId: string) => {
     try {
-      await apiFetch(`/api/thesis/references/${refId}`, { method: 'DELETE' });
+      await deleteThesisReference(userId, refId);
       setData((prev) =>
         prev ? { ...prev, references: prev.references.filter((r) => r.id !== refId) } : prev
       );
@@ -552,7 +552,27 @@ export function SoutenanceView({ onThesisChanged, onNotify }: SoutenanceViewProp
       {/* TAB 1: Plan & Rédaction */}
       {tab === 'plan' && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
-          {data.chapters.map((ch, idx) => {
+          {data.chapters.length === 0 ? (
+            <div className="p-8 text-center space-y-3">
+              <p className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                Aucun chapitre pour le moment
+              </p>
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Ajoutez vos chapitres pour structurer le plan de votre mémoire et rédiger en plein écran.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewChNumber('01');
+                  setNewChOpen(true);
+                }}
+                className={`${btnPrimaryCls} mx-auto`}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Ajouter un chapitre</span>
+              </button>
+            </div>
+          ) : data.chapters.map((ch, idx) => {
             const wc = countWords(ch.content);
             const chPct = Math.min(100, Math.round((wc / Math.max(1, ch.target_words)) * 100));
             return (

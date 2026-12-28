@@ -9,11 +9,11 @@ interface DashboardViewProps {
   overview: OverviewData;
   onNavigate: (route: ActiveRoute) => void;
   onOpenNote: (note: Note) => void;
-  onNewNote: (ueId?: number) => void;
+  onNewNote: (ueId?: string) => void;
   onNewSemester: () => void;
   onEditSemester: (sem: Semester) => void;
   onDeleteSemester: (sem: Semester) => void;
-  onNewUe: (semesterId: number) => void;
+  onNewUe: (semesterId: string) => void;
   onDeleteUe: (ue: UE) => void;
   onClearAllSemesters: () => void;
 }

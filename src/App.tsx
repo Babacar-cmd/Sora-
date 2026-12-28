@@ -37,10 +37,22 @@ import {
   inputCls,
   labelCls,
 } from './components/FlowbiteUI';
-import { apiFetch, setAuthToken, setOnUnauthorized } from './lib/api';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import type { User } from 'firebase/auth';
+import { auth, parseFirestoreErrorMessage } from './lib/firebase';
+import {
+  clearAllAcademicData,
+  createSemester,
+  createUe,
+  deleteSemesterCascade,
+  deleteUeCascade,
+  ensureUserProfile,
+  loadWorkspaceData,
+  updateSemester,
+  updateUe,
+} from './lib/firestoreStore';
 import type {
   ActiveRoute,
-  AuthStatus,
   DocumentItem,
   Note,
   OverviewData,
@@ -67,15 +79,15 @@ export default function App() {
     }
   }, [dark]);
 
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
-  const [authError, setAuthError] = useState<string>('');
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
 
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
-  const [expandedSemesters, setExpandedSemesters] = useState<Record<number, boolean>>({});
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
 
@@ -96,7 +108,7 @@ export default function App() {
   // Fullscreen modals
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
-  const [defaultNoteUeId, setDefaultNoteUeId] = useState<number | undefined>(undefined);
+  const [defaultNoteUeId, setDefaultNoteUeId] = useState<string | undefined>(undefined);
   const [activeDoc, setActiveDoc] = useState<DocumentItem | null>(null);
 
   // Settings modal
@@ -118,7 +130,7 @@ export default function App() {
   const [editingUe, setEditingUe] = useState<UE | null>(null);
   const [savingUe, setSavingUe] = useState(false);
   const [ueForm, setUeForm] = useState({
-    semester_id: 0,
+    semester_id: '',
     code: '',
     title: '',
     subject: '',
@@ -137,83 +149,67 @@ export default function App() {
     }, 3400);
   }, []);
 
-  const checkAuth = useCallback(async () => {
-    try {
-      const status = await apiFetch<AuthStatus>('/api/auth/status', { cache: 'no-store' });
-      setAuthError('');
-      setAuthStatus(status);
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? `Serveur API inaccessible (${err.message}).`
-          : 'Serveur API inaccessible.';
-      setAuthError(msg);
-      setAuthStatus({ authenticated: false, mode: 'login', passwordSource: 'db' });
-    }
-  }, []);
+  const loadWorkspace = useCallback(
+    async (uid: string) => {
+      setLoadingWorkspace(true);
+      try {
+        const res = await loadWorkspaceData(uid);
+        setOverview(res.overview);
+        setNotes(res.notes);
+        setDocuments(res.documents);
+        setExpandedSemesters((prev) => {
+          const next = { ...prev };
+          for (const s of res.overview.semesters) {
+            if (next[s.id] === undefined) next[s.id] = true;
+          }
+          return next;
+        });
+      } catch (err) {
+        notify(parseFirestoreErrorMessage(err, 'Erreur de chargement.'), 'error');
+      } finally {
+        setLoadingWorkspace(false);
+      }
+    },
+    [notify]
+  );
 
   useEffect(() => {
-    setOnUnauthorized(() => {
-      setAuthStatus((prev) => ({
-        authenticated: false,
-        mode: prev?.passwordSource === 'none' ? 'setup' : 'login',
-        passwordSource: prev?.passwordSource ?? 'db',
-      }));
-      setOverview(null);
-      setNotes([]);
-      setDocuments([]);
-      notify('Session expirée. Veuillez vous reconnecter.', 'info');
-    });
-    checkAuth();
-    return () => setOnUnauthorized(null);
-  }, [checkAuth, notify]);
-
-  const loadWorkspace = useCallback(async () => {
-    setLoadingWorkspace(true);
-    try {
-      const [ov, allNotes, allDocs] = await Promise.all([
-        apiFetch<OverviewData>('/api/overview', { cache: 'no-store' }),
-        apiFetch<Note[]>('/api/notes', { cache: 'no-store' }),
-        apiFetch<DocumentItem[]>('/api/documents', { cache: 'no-store' }),
-      ]);
-      setOverview(ov);
-      setNotes(allNotes);
-      setDocuments(allDocs);
-      setExpandedSemesters((prev) => {
-        const next = { ...prev };
-        for (const s of ov.semesters) {
-          if (next[s.id] === undefined) next[s.id] = true;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (user) {
+        try {
+          await ensureUserProfile(user);
+        } catch (err) {
+          notify(parseFirestoreErrorMessage(err, 'Erreur d’initialisation du profil.'), 'error');
         }
-        return next;
-      });
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erreur de chargement.', 'error');
-    } finally {
-      setLoadingWorkspace(false);
-    }
-  }, [notify]);
+        await loadWorkspace(user.uid);
+      } else {
+        setOverview(null);
+        setNotes([]);
+        setDocuments([]);
+        setExpandedSemesters({});
+      }
+    });
+    return () => unsubscribe();
+  }, [loadWorkspace, notify]);
 
   const handleAuthenticated = async (targetRoute?: ActiveRoute) => {
-    setAuthStatus({ authenticated: true, mode: 'login', passwordSource: 'db' });
     if (targetRoute) {
       setRoute(targetRoute);
     }
-    await checkAuth();
-    await loadWorkspace();
   };
 
   const handleLogout = async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      await signOut(auth);
     } catch {
-      // Ignore error
+      // Ignore sign-out error
     }
-    setAuthToken(null);
     setOverview(null);
     setNotes([]);
     setDocuments([]);
     setRoute({ view: 'dashboard' });
-    await checkAuth();
   };
 
   const navigate = (nextRoute: ActiveRoute) => {
@@ -221,7 +217,7 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const openNewNote = (ueId?: number) => {
+  const openNewNote = (ueId?: string) => {
     const fallbackUe =
       ueId ?? (route.view === 'ue' ? route.ueId : overview?.ues[0]?.id);
     if (!fallbackUe) {
@@ -239,6 +235,17 @@ export default function App() {
     setNoteModalOpen(true);
   };
 
+  const refreshOverviewSilent = () => {
+    if (!authUser) return;
+    loadWorkspaceData(authUser.uid)
+      .then((res) => {
+        setOverview(res.overview);
+        setNotes(res.notes);
+        setDocuments(res.documents);
+      })
+      .catch(() => undefined);
+  };
+
   const handleNoteSaved = (saved: Note) => {
     setEditingNote(saved);
     setNotes((prev) => {
@@ -249,22 +256,22 @@ export default function App() {
         return b.updated_at.localeCompare(a.updated_at);
       });
     });
-    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+    refreshOverviewSilent();
   };
 
-  const handleNoteDeleted = (noteId: number) => {
+  const handleNoteDeleted = (noteId: string) => {
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
-    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+    refreshOverviewSilent();
   };
 
   const handleDocCreated = (doc: DocumentItem) => {
     setDocuments((prev) => [doc, ...prev]);
-    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+    refreshOverviewSilent();
   };
 
-  const handleDocDeleted = (docId: number) => {
+  const handleDocDeleted = (docId: string) => {
     setDocuments((prev) => prev.filter((d) => d.id !== docId));
-    apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined);
+    refreshOverviewSilent();
   };
 
   const openCreateSemester = () => {
@@ -290,14 +297,11 @@ export default function App() {
 
   const handleSaveSemester = async (e: FormEvent) => {
     e.preventDefault();
-    if (savingSem) return;
+    if (savingSem || !authUser) return;
     setSavingSem(true);
     try {
       if (editingSem) {
-        const updated = await apiFetch<Semester>(`/api/semesters/${editingSem.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(semForm),
-        });
+        const updated = await updateSemester(authUser.uid, editingSem.id, semForm);
         setOverview((prev) =>
           prev
             ? {
@@ -310,10 +314,11 @@ export default function App() {
         );
         notify(`Semestre ${semForm.code} mis à jour.`, 'success');
       } else {
-        const created = await apiFetch<Semester>('/api/semesters', {
-          method: 'POST',
-          body: JSON.stringify(semForm),
-        });
+        const created = await createSemester(
+          authUser.uid,
+          semForm,
+          (overview?.semesters.length ?? 0) + 1
+        );
         setOverview((prev) =>
           prev
             ? {
@@ -332,53 +337,54 @@ export default function App() {
       setSemModalOpen(false);
       setEditingSem(null);
       setSemForm({ code: '', title: '', academic_year: '2026-2027', description: '' });
-      await loadWorkspace();
+      await loadWorkspace(authUser.uid);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+      notify(parseFirestoreErrorMessage(err, 'Erreur d’enregistrement.'), 'error');
     } finally {
       setSavingSem(false);
     }
   };
 
   const handleDeleteSemester = async () => {
-    if (!deletingSem) return;
+    if (!deletingSem || !authUser) return;
     setDeletingSemLoading(true);
     try {
-      await apiFetch(`/api/semesters/${deletingSem.id}`, { method: 'DELETE' });
+      await deleteSemesterCascade(authUser.uid, deletingSem.id);
       setDeletingSem(null);
       setRoute({ view: 'dashboard' });
-      await loadWorkspace();
+      await loadWorkspace(authUser.uid);
       notify('Semestre supprimé.', 'info');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+      notify(parseFirestoreErrorMessage(err, 'Suppression impossible.'), 'error');
     } finally {
       setDeletingSemLoading(false);
     }
   };
 
   const handleDeleteUe = async () => {
-    if (!deletingUe) return;
+    if (!deletingUe || !authUser) return;
     setDeletingUeLoading(true);
     try {
-      await apiFetch(`/api/ues/${deletingUe.id}`, { method: 'DELETE' });
+      await deleteUeCascade(authUser.uid, deletingUe.id);
       const deletedId = deletingUe.id;
       setDeletingUe(null);
       if (route.view === 'ue' && route.ueId === deletedId) {
         setRoute({ view: 'dashboard' });
       }
-      await loadWorkspace();
+      await loadWorkspace(authUser.uid);
       notify('Unité d’enseignement supprimée.', 'info');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+      notify(parseFirestoreErrorMessage(err, 'Suppression impossible.'), 'error');
     } finally {
       setDeletingUeLoading(false);
     }
   };
 
   const handleClearAllSemesters = async () => {
+    if (!authUser) return;
     setClearingAllSemesters(true);
     try {
-      await apiFetch('/api/semesters', { method: 'DELETE' });
+      await clearAllAcademicData(authUser.uid);
       setConfirmClearAllSemesters(false);
       setExpandedSemesters({});
       setNotes([]);
@@ -397,21 +403,20 @@ export default function App() {
       if (route.view === 'ue') {
         setRoute({ view: 'dashboard' });
       }
-      await loadWorkspace();
+      await loadWorkspace(authUser.uid);
       notify('Tous les semestres et UE ont été supprimés.', 'info');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+      notify(parseFirestoreErrorMessage(err, 'Suppression impossible.'), 'error');
     } finally {
       setClearingAllSemesters(false);
     }
   };
 
-  const openCreateUe = (semesterId: number) => {
+  const openCreateUe = (semesterId: string) => {
     setSemModalOpen(false);
     setEditingSem(null);
     setEditingUe(null);
-    const validSemId =
-      semesterId || overview?.semesters[0]?.id || 0;
+    const validSemId = semesterId || overview?.semesters[0]?.id || '';
     setUeForm({
       semester_id: validSemId,
       code: '',
@@ -442,31 +447,49 @@ export default function App() {
 
   const handleSaveUe = async (e: FormEvent) => {
     e.preventDefault();
-    if (savingUe) return;
-    if (!editingUe && !ueForm.semester_id) {
+    if (savingUe || !authUser) return;
+    const selectedSem = !editingUe
+      ? overview?.semesters.find((s) => s.id === ueForm.semester_id) ?? overview?.semesters[0]
+      : undefined;
+    if (!editingUe && !selectedSem) {
       notify('Veuillez d’abord sélectionner ou créer un semestre.', 'error');
       return;
     }
     setSavingUe(true);
     try {
       if (editingUe) {
-        await apiFetch<UE>(`/api/ues/${editingUe.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(ueForm),
-        });
+        await updateUe(authUser.uid, editingUe.id, ueForm);
         notify('UE mise à jour.', 'success');
       } else {
-        const created = await apiFetch<UE>('/api/ues', {
-          method: 'POST',
-          body: JSON.stringify(ueForm),
-        });
+        const created = await createUe(
+          authUser.uid,
+          {
+            semester_id: selectedSem!.id,
+            code: ueForm.code,
+            title: ueForm.title,
+            subject: ueForm.subject,
+            professor: ueForm.professor,
+            credits: ueForm.credits,
+            description: ueForm.description,
+          },
+          (overview?.ues.filter((u) => u.semester_id === selectedSem!.id).length ?? 0) + 1
+        );
+        setOverview((prev) =>
+          prev
+            ? {
+                ...prev,
+                ues: [...prev.ues, { ...created, note_count: 0, doc_count: 0 }],
+                counts: { ...prev.counts, ues: prev.counts.ues + 1 },
+              }
+            : prev
+        );
         setRoute({ view: 'ue', ueId: created.id });
         notify(`Unité ${created.code} créée.`, 'success');
       }
       setUeModalOpen(false);
       setEditingUe(null);
       setUeForm({
-        semester_id: 0,
+        semester_id: '',
         code: '',
         title: '',
         subject: '',
@@ -474,16 +497,16 @@ export default function App() {
         credits: 4,
         description: '',
       });
-      await loadWorkspace();
+      await loadWorkspace(authUser.uid);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+      notify(parseFirestoreErrorMessage(err, 'Erreur d’enregistrement.'), 'error');
     } finally {
       setSavingUe(false);
     }
   };
 
   // Boot loading
-  if (!authStatus) {
+  if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <SoraLogo size="lg" />
@@ -491,17 +514,14 @@ export default function App() {
     );
   }
 
-  // Unauthenticated Home / Password Gate
-  if (!authStatus.authenticated) {
+  // Unauthenticated Home / Google Sign-In Gate
+  if (!authUser) {
     return (
       <>
         <HomeGate
-          authStatus={authStatus}
-          apiError={authError}
           dark={dark}
           onToggleDark={() => setDark((d) => !d)}
           onAuthenticated={handleAuthenticated}
-          onRefreshAuth={checkAuth}
         />
         <ToastStack
           toasts={toasts}
@@ -744,7 +764,7 @@ export default function App() {
           className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <Lock className="w-4 h-4 shrink-0" />
-          <span>Verrouiller Sora+</span>
+          <span>Se déconnecter</span>
         </button>
       </div>
     </div>
@@ -871,18 +891,19 @@ export default function App() {
             />
           ) : route.view === 'soutenance' ? (
             <SoutenanceView
-              onThesisChanged={() =>
-                apiFetch<OverviewData>('/api/overview').then(setOverview).catch(() => undefined)
-              }
+              userId={authUser.uid}
+              onThesisChanged={refreshOverviewSilent}
               onNotify={notify}
             />
           ) : route.view === 'motivation' ? (
-            <MotivationView onNotify={notify} />
+            <MotivationView userId={authUser.uid} onNotify={notify} />
           ) : (
             <UeView
               mode={route.view}
+              userId={authUser.uid}
               ue={activeUe}
               ues={overview.ues}
+              semesters={overview.semesters}
               notes={notes}
               documents={documents}
               globalSearch={globalSearch}
@@ -893,7 +914,7 @@ export default function App() {
               onEditUe={openEditUe}
               onUeDeleted={async () => {
                 setRoute({ view: 'dashboard' });
-                await loadWorkspace();
+                await loadWorkspace(authUser.uid);
               }}
               onNotify={notify}
             />
@@ -904,9 +925,11 @@ export default function App() {
       {/* Fullscreen Note Modal */}
       <NoteFullscreenModal
         open={noteModalOpen}
+        userId={authUser.uid}
         note={editingNote}
         defaultUeId={defaultNoteUeId}
         ues={overview?.ues ?? []}
+        semesters={overview?.semesters ?? []}
         onClose={() => setNoteModalOpen(false)}
         onSaved={handleNoteSaved}
         onDeleted={handleNoteDeleted}
@@ -916,6 +939,7 @@ export default function App() {
       {/* Fullscreen Document Viewer Modal */}
       <DocumentFullscreenModal
         open={Boolean(activeDoc)}
+        userId={authUser.uid}
         document={activeDoc}
         onClose={() => setActiveDoc(null)}
         onDeleted={handleDocDeleted}
@@ -925,7 +949,9 @@ export default function App() {
       {/* Settings Modal */}
       <SettingsModal
         open={settingsOpen}
-        passwordSource={authStatus.passwordSource}
+        userId={authUser.uid}
+        userDisplayName={authUser.displayName}
+        userEmail={authUser.email}
         hasAcademicData={(overview?.semesters.length ?? 0) > 0 || (overview?.ues.length ?? 0) > 0}
         onClearAllSemesters={() => {
           setSettingsOpen(false);
@@ -1072,7 +1098,7 @@ export default function App() {
                 name="ue_semester_id"
                 disabled={Boolean(editingUe)}
                 value={ueForm.semester_id}
-                onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
+                onChange={(e) => setUeForm({ ...ueForm, semester_id: e.target.value })}
                 className={inputCls}
                 required
               >

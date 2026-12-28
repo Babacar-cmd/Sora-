@@ -9,7 +9,8 @@ import {
   inputCls,
   labelCls,
 } from './FlowbiteUI';
-import { apiFetch } from '../lib/api';
+import { deleteSavedVideo, loadSavedVideos, saveMotivationVideo } from '../lib/firestoreStore';
+import { parseFirestoreErrorMessage } from '../lib/firebase';
 import { formatFrenchDate } from '../lib/format';
 import type { MotivationVideo, SavedVideo } from '../types';
 
@@ -26,10 +27,11 @@ const CATEGORIES = [
 const YOUTUBE_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 
 interface MotivationViewProps {
+  userId: string;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function MotivationView({ onNotify }: MotivationViewProps) {
+export function MotivationView({ userId, onNotify }: MotivationViewProps) {
   const [category, setCategory] = useState('Tout');
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -54,16 +56,23 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
       const params = new URLSearchParams();
       if (apiCat && apiCat !== 'Tout') params.set('category', apiCat);
       if (q.trim()) params.set('q', q.trim());
-      const res = await apiFetch<{
+
+      const [feedResp, savedList] = await Promise.all([
+        fetch(`/api/motivation/videos?${params.toString()}`, { cache: 'no-store' }),
+        loadSavedVideos(userId),
+      ]);
+      if (!feedResp.ok) {
+        throw new Error('Flux vidéo momentanément indisponible.');
+      }
+      const res = (await feedResp.json()) as {
         items: MotivationVideo[];
         source: 'youtube_api' | 'rss' | 'curated';
-        saved: SavedVideo[];
-      }>(`/api/motivation/videos?${params.toString()}`);
-      setVideos(res.items);
-      setSaved(res.saved);
-      setSource(res.source);
+      };
+      setVideos(res.items ?? []);
+      setSaved(savedList);
+      setSource(res.source ?? 'curated');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Impossible de charger les vidéos.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Impossible de charger les vidéos.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -71,37 +80,34 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
 
   useEffect(() => {
     loadVideos(category, submittedQuery);
-  }, [category, submittedQuery]);
+  }, [category, submittedQuery, userId]);
 
   const savedSet = new Set(saved.map((s) => s.video_id));
 
   const toggleSave = async (video: MotivationVideo) => {
     if (savedSet.has(video.videoId)) {
       try {
-        await apiFetch(`/api/motivation/saved/${video.videoId}`, { method: 'DELETE' });
+        await deleteSavedVideo(userId, video.videoId);
         setSaved((prev) => prev.filter((s) => s.video_id !== video.videoId));
         onNotify('Retirée des favoris.', 'info');
-      } catch {
-        onNotify('Erreur lors de la mise à jour.', 'error');
+      } catch (err) {
+        onNotify(parseFirestoreErrorMessage(err, 'Erreur lors de la mise à jour.'), 'error');
       }
     } else {
       try {
-        const created = await apiFetch<SavedVideo>('/api/motivation/saved', {
-          method: 'POST',
-          body: JSON.stringify({
-            videoId: video.videoId,
-            title: video.title,
-            channel: video.channel,
-            category: video.category,
-            duration: video.duration,
-            publishedAt: video.publishedAt,
-            description: video.description,
-          }),
+        const created = await saveMotivationVideo(userId, {
+          videoId: video.videoId,
+          title: video.title,
+          channel: video.channel,
+          category: video.category,
+          duration: video.duration,
+          publishedAt: video.publishedAt,
+          description: video.description,
         });
-        setSaved((prev) => [created, ...prev]);
+        setSaved((prev) => [created, ...prev.filter((s) => s.video_id !== created.video_id)]);
         onNotify('Vidéo ajoutée à vos favoris.', 'success');
-      } catch {
-        onNotify('Impossible d’enregistrer cette vidéo.', 'error');
+      } catch (err) {
+        onNotify(parseFirestoreErrorMessage(err, 'Impossible d’enregistrer cette vidéo.'), 'error');
       }
     }
   };
@@ -109,15 +115,12 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
   const handleAddCustom = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const created = await apiFetch<SavedVideo>('/api/motivation/saved', {
-        method: 'POST',
-        body: JSON.stringify({
-          videoId: customUrl.trim(),
-          title: customTitle.trim() || 'Vidéo inspirante',
-          channel: customChannel.trim() || 'YouTube',
-          category: 'Conférences',
-          personalNote: customNote.trim(),
-        }),
+      const created = await saveMotivationVideo(userId, {
+        videoId: customUrl.trim(),
+        title: customTitle.trim() || 'Vidéo inspirante',
+        channel: customChannel.trim() || 'YouTube',
+        category: 'Conférences',
+        personalNote: customNote.trim(),
       });
       setSaved((prev) => [created, ...prev.filter((s) => s.video_id !== created.video_id)]);
       setAddOpen(false);
@@ -128,7 +131,7 @@ export function MotivationView({ onNotify }: MotivationViewProps) {
       setCategory('Favoris');
       onNotify('Vidéo ajoutée à vos favoris.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'URL YouTube invalide.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'URL YouTube invalide.'), 'error');
     }
   };
 

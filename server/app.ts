@@ -360,7 +360,25 @@ app.post('/api/ues', requireAuth, (req: Request, res: Response) => {
     res.status(400).json({ error: 'Semestre, code et intitulé de l’UE requis.' });
     return;
   }
-  const semExists = db.prepare('SELECT id FROM semesters WHERE id = ?').get(semesterId);
+  let semExists = db.prepare('SELECT id FROM semesters WHERE id = ?').get(semesterId);
+  if (!semExists && process.env.VERCEL && req.body?.semester && typeof req.body.semester === 'object') {
+    const snap = req.body.semester as Record<string, unknown>;
+    const snapCode = typeof snap.code === 'string' ? snap.code.trim().slice(0, 20) : '';
+    const snapTitle = typeof snap.title === 'string' ? snap.title.trim().slice(0, 140) : '';
+    const snapYear =
+      typeof snap.academic_year === 'string' && snap.academic_year.trim()
+        ? snap.academic_year.trim().slice(0, 30)
+        : '2026-2027';
+    const snapDesc = typeof snap.description === 'string' ? snap.description.trim().slice(0, 400) : '';
+    if (snapCode && snapTitle) {
+      db.prepare(
+        `INSERT OR IGNORE INTO semesters (id, code, title, academic_year, description, sort_order, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(semesterId, snapCode, snapTitle, snapYear, snapDesc, semesterId, new Date().toISOString());
+      setSetting('semesters_seeded', '1');
+      semExists = db.prepare('SELECT id FROM semesters WHERE id = ?').get(semesterId);
+    }
+  }
   if (!semExists) {
     res.status(404).json({ error: 'Semestre introuvable.' });
     return;
@@ -990,16 +1008,22 @@ app.delete('/api/thesis/references/:id', requireAuth, (req: Request, res: Respon
 
 // ---------- MOTIVATION VIDEO API ----------
 
-app.get('/api/motivation/videos', requireAuth, async (req: Request, res: Response) => {
+app.get('/api/motivation/videos', async (req: Request, res: Response) => {
   const category = typeof req.query.category === 'string' ? req.query.category : '';
   const query = typeof req.query.q === 'string' ? req.query.q : '';
-  const data = await fetchMotivationVideos(category, query);
-  const savedRows = db.prepare('SELECT * FROM saved_videos ORDER BY saved_at DESC').all();
-  res.json({
-    items: data.items,
-    source: data.source,
-    saved: savedRows,
-  });
+  try {
+    const data = await fetchMotivationVideos(category, query);
+    res.json({
+      items: data.items,
+      source: data.source,
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Flux vidéo momentanément indisponible.',
+      items: [],
+      source: 'curated',
+    });
+  }
 });
 
 app.post('/api/motivation/saved', requireAuth, (req: Request, res: Response) => {

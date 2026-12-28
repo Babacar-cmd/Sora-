@@ -27,31 +27,36 @@ import {
   formatBytes,
   formatFrenchDate,
 } from '../lib/format';
-import { apiFetch } from '../lib/api';
-import type { DocumentItem, Note, UE } from '../types';
+import { createDocument, deleteUeCascade } from '../lib/firestoreStore';
+import { parseFirestoreErrorMessage } from '../lib/firebase';
+import type { DocumentItem, Note, Semester, UE } from '../types';
 
 const FLATLAY_IMAGE = '/src/assets/images/sora_workspace_flatlay_1797852890827.jpg';
 
 interface UeViewProps {
   mode: 'ue' | 'all-notes' | 'all-docs';
+  userId: string;
   ue?: UE;
   ues: UE[];
+  semesters: Semester[];
   notes: Note[];
   documents: DocumentItem[];
   globalSearch: string;
   onOpenNote: (note: Note) => void;
-  onNewNote: (ueId?: number) => void;
+  onNewNote: (ueId?: string) => void;
   onOpenDocument: (doc: DocumentItem) => void;
   onDocumentCreated: (doc: DocumentItem) => void;
   onEditUe?: (ue: UE) => void;
-  onUeDeleted?: (ueId: number) => void;
+  onUeDeleted?: (ueId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 export function UeView({
   mode,
+  userId,
   ue,
   ues,
+  semesters,
   notes,
   documents,
   globalSearch,
@@ -69,7 +74,7 @@ export function UeView({
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [docMode, setDocMode] = useState<'file' | 'link'>('file');
   const [docTitle, setDocTitle] = useState('');
-  const [docUeId, setDocUeId] = useState<number>(ue?.id ?? ues[0]?.id ?? 0);
+  const [docUeId, setDocUeId] = useState<string>(ue?.id ?? ues[0]?.id ?? '');
   const [docUrl, setDocUrl] = useState('');
   const [docDesc, setDocDesc] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -115,7 +120,7 @@ export function UeView({
   }, [mode, ue, documents, searchQuery]);
 
   const openDocModal = () => {
-    const fallbackUeId = ue?.id ?? ues[0]?.id ?? 0;
+    const fallbackUeId = ue?.id ?? ues[0]?.id ?? '';
     if (!fallbackUeId) {
       onNotify('Créez d’abord un semestre et une unité d’enseignement.', 'info');
       return;
@@ -143,12 +148,6 @@ export function UeView({
 
     setUploading(true);
     try {
-      let payload: Record<string, unknown> = {
-        ue_id: docUeId,
-        title: docTitle.trim(),
-        description: docDesc.trim(),
-      };
-
       if (docMode === 'file') {
         if (!selectedFile) {
           onNotify('Veuillez choisir un fichier à importer.', 'error');
@@ -160,31 +159,31 @@ export function UeView({
           setUploading(false);
           return;
         }
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-          reader.onerror = () => reject(new Error('Lecture du fichier impossible'));
-          reader.readAsDataURL(selectedFile);
-        });
-        payload = {
-          ...payload,
-          file_name: selectedFile.name,
-          mime_type: selectedFile.type || 'application/octet-stream',
-          file_data: base64,
-        };
-      } else {
-        payload = { ...payload, external_url: docUrl.trim() };
       }
 
-      const created = await apiFetch<DocumentItem>('/api/documents', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      const targetUe = ues.find((u) => u.id === docUeId);
+      const targetSem = targetUe ? semesters.find((s) => s.id === targetUe.semester_id) : undefined;
+      const created = await createDocument(
+        userId,
+        {
+          ue_id: docUeId,
+          title: docTitle.trim(),
+          description: docDesc.trim(),
+          external_url: docMode === 'link' ? docUrl.trim() : undefined,
+          file: docMode === 'file' ? selectedFile : null,
+        },
+        {
+          ue_code: targetUe?.code,
+          ue_title: targetUe?.title,
+          semester_id: targetSem?.id,
+          semester_code: targetSem?.code,
+        }
+      );
       onDocumentCreated(created);
       setDocModalOpen(false);
       onNotify('Document ajouté avec succès.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur lors de l’ajout.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur lors de l’ajout.'), 'error');
     } finally {
       setUploading(false);
     }
@@ -194,12 +193,12 @@ export function UeView({
     if (!ue || !onUeDeleted) return;
     setDeletingUe(true);
     try {
-      await apiFetch(`/api/ues/${ue.id}`, { method: 'DELETE' });
+      await deleteUeCascade(userId, ue.id);
       setConfirmDeleteUe(false);
       onUeDeleted(ue.id);
       onNotify('Unité d’enseignement supprimée.', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Impossible de supprimer cette UE.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Impossible de supprimer cette UE.'), 'error');
     } finally {
       setDeletingUe(false);
     }
@@ -578,7 +577,7 @@ export function UeView({
         open={docModalOpen}
         onClose={() => setDocModalOpen(false)}
         title="Ajouter un document"
-        subtitle="Importez un fichier local (jusqu’à 10 Mo) ou référencez un lien externe sécurisé."
+        subtitle="Importez un fichier local (jusqu’à 10 Mo) ou référencez un lien externe synchronisé sur tous vos appareils."
       >
         <form onSubmit={handleAddDocument} className="space-y-4">
           <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-full">
@@ -628,7 +627,7 @@ export function UeView({
             <select
               id="doc-ue"
               value={docUeId}
-              onChange={(e) => setDocUeId(Number(e.target.value))}
+              onChange={(e) => setDocUeId(e.target.value)}
               className={inputCls}
             >
               {ues.map((u) => (
@@ -652,7 +651,7 @@ export function UeView({
                   {selectedFile ? selectedFile.name : 'Choisir un fichier sur votre ordinateur'}
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {selectedFile ? formatBytes(selectedFile.size) : 'Taille maximale : 10 Mo'}
+                  {selectedFile ? formatBytes(selectedFile.size) : 'Taille maximale : 10 Mo · Conservé dans ce navigateur'}
                 </p>
               </button>
               <input

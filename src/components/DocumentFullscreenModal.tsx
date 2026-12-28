@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Download, ExternalLink, FileText, Trash2, X } from 'lucide-react';
 import { ConfirmModal, FullscreenModal, btnPrimaryCls, btnSecondaryCls } from './FlowbiteUI';
-import { apiFetch, apiFetchBlob } from '../lib/api';
+import { deleteDocument } from '../lib/firestoreStore';
+import { getLocalFile } from '../lib/localFiles';
+import { parseFirestoreErrorMessage } from '../lib/firebase';
 import { docTypeLabel, formatBytes, formatFrenchDate, safeExternalUrl } from '../lib/format';
 import type { DocumentItem } from '../types';
 
 interface DocumentFullscreenModalProps {
   open: boolean;
+  userId: string;
   document: DocumentItem | null;
   onClose: () => void;
-  onDeleted: (docId: number) => void;
+  onDeleted: (docId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 export function DocumentFullscreenModal({
   open,
+  userId,
   document: doc,
   onClose,
   onDeleted,
@@ -39,8 +43,14 @@ export function DocumentFullscreenModal({
     if (!canInline) return;
 
     setLoadingPreview(true);
-    apiFetchBlob(`/api/documents/${doc.id}/download?inline=1`)
+    getLocalFile(doc.id)
       .then(async (blob) => {
+        if (!blob) {
+          setPreviewError(
+            'Ce fichier a été importé depuis un autre appareil ou navigateur. Il reste accessible sur son navigateur d’origine.'
+          );
+          return;
+        }
         if (doc.doc_type === 'texte') {
           const text = await blob.text();
           setTextPreview(text);
@@ -63,7 +73,14 @@ export function DocumentFullscreenModal({
 
   const handleDownload = async () => {
     try {
-      const blob = await apiFetchBlob(`/api/documents/${doc.id}/download`);
+      const blob = await getLocalFile(doc.id);
+      if (!blob) {
+        onNotify(
+          'Ce fichier n’est pas présent dans ce navigateur (stocké localement lors de son import).',
+          'info'
+        );
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = window.document.createElement('a');
       a.href = url;
@@ -77,13 +94,13 @@ export function DocumentFullscreenModal({
 
   const handleDelete = async () => {
     try {
-      await apiFetch(`/api/documents/${doc.id}`, { method: 'DELETE' });
+      await deleteDocument(userId, doc.id);
       setConfirmDelete(false);
       onDeleted(doc.id);
       onNotify('Document supprimé.', 'info');
       onClose();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur lors de la suppression.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur lors de la suppression.'), 'error');
     }
   };
 

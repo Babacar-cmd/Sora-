@@ -1,0 +1,410 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNumRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidHttpOrEmpty(val, maxLen) {
+      return val is string && val.size() <= maxLen && (val == '' || val.matches('^https?://.*$'));
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isStr(data.displayName, 0, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSemester(data, userId) {
+      return data.keys().hasAll(['ownerId', 'code', 'title', 'academicYear', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'code', 'title', 'academicYear', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.code, 1, 24)
+        && isStr(data.title, 1, 140)
+        && isStr(data.academicYear, 0, 30)
+        && isStr(data.description, 0, 400)
+        && isNumRange(data.sortOrder, 0, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUE(data, userId) {
+      return data.keys().hasAll(['ownerId', 'semesterId', 'code', 'title', 'subject', 'professor', 'credits', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'semesterId', 'code', 'title', 'subject', 'professor', 'credits', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.semesterId)
+        && isStr(data.code, 1, 24)
+        && isStr(data.title, 1, 140)
+        && isStr(data.subject, 0, 120)
+        && isStr(data.professor, 0, 120)
+        && isNumRange(data.credits, 0, 30)
+        && isStr(data.description, 0, 500)
+        && isNumRange(data.sortOrder, 0, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'ueId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ueId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ueId)
+        && isStr(data.title, 1, 180)
+        && isStr(data.content, 0, 50000)
+        && data.isPinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'ueId', 'title', 'docType', 'fileName', 'mimeType', 'fileSize', 'externalUrl', 'description', 'hasLocalFile', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ueId', 'title', 'docType', 'fileName', 'mimeType', 'fileSize', 'externalUrl', 'description', 'hasLocalFile', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ueId)
+        && isStr(data.title, 1, 180)
+        && data.docType in ['pdf', 'image', 'pptx', 'docx', 'texte', 'lien', 'fichier']
+        && isStr(data.fileName, 0, 200)
+        && isStr(data.mimeType, 0, 120)
+        && isNumRange(data.fileSize, 0, 104857600)
+        && isValidHttpOrEmpty(data.externalUrl, 1000)
+        && isStr(data.description, 0, 600)
+        && data.hasLocalFile is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThesisMeta(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'subtitle', 'studentName', 'supervisor', 'institution', 'defenseDate', 'targetWords', 'abstract', 'keywords', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'subtitle', 'studentName', 'supervisor', 'institution', 'defenseDate', 'targetWords', 'abstract', 'keywords', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.title, 1, 240)
+        && isStr(data.subtitle, 0, 300)
+        && isStr(data.studentName, 0, 120)
+        && isStr(data.supervisor, 0, 120)
+        && isStr(data.institution, 0, 160)
+        && isStr(data.defenseDate, 0, 20)
+        && isNumRange(data.targetWords, 0, 500000)
+        && isStr(data.abstract, 0, 3000)
+        && isStr(data.keywords, 0, 400)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThesisChapter(data, userId) {
+      return data.keys().hasAll(['ownerId', 'number', 'title', 'status', 'targetWords', 'content', 'juryNotes', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'number', 'title', 'status', 'targetWords', 'content', 'juryNotes', 'sortOrder', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.number, 1, 20)
+        && isStr(data.title, 1, 180)
+        && data.status in ['à_faire', 'en_cours', 'révision', 'terminé']
+        && isNumRange(data.targetWords, 0, 200000)
+        && isStr(data.content, 0, 80000)
+        && isStr(data.juryNotes, 0, 2000)
+        && isNumRange(data.sortOrder, 0, 10000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThesisTask(data, userId) {
+      return data.keys().hasAll(['ownerId', 'phase', 'title', 'dueDate', 'isDone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'phase', 'title', 'dueDate', 'isDone', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.phase, 0, 60)
+        && isStr(data.title, 1, 220)
+        && isStr(data.dueDate, 0, 20)
+        && data.isDone is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThesisReference(data, userId) {
+      return data.keys().hasAll(['ownerId', 'citationKey', 'authors', 'year', 'title', 'venue', 'url', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'citationKey', 'authors', 'year', 'title', 'venue', 'url', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.citationKey, 0, 60)
+        && isStr(data.authors, 1, 240)
+        && isStr(data.year, 0, 12)
+        && isStr(data.title, 1, 300)
+        && isStr(data.venue, 0, 200)
+        && isValidHttpOrEmpty(data.url, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedVideo(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'videoId', 'title', 'channel', 'category', 'duration', 'thumbnail', 'publishedAt', 'description', 'personalNote', 'savedAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'videoId', 'title', 'channel', 'category', 'duration', 'thumbnail', 'publishedAt', 'description', 'personalNote', 'savedAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.videoId is string
+        && data.videoId == docId
+        && data.videoId.size() == 11
+        && data.videoId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isStr(data.title, 1, 200)
+        && isStr(data.channel, 0, 120)
+        && isStr(data.category, 0, 60)
+        && isStr(data.duration, 0, 20)
+        && isValidHttpOrEmpty(data.thumbnail, 300)
+        && isStr(data.publishedAt, 0, 30)
+        && isStr(data.description, 0, 300)
+        && isStr(data.personalNote, 0, 600)
+        && data.savedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- User Workspace Root ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+
+      // ---------- Semesters ----------
+      match /semesters/{semesterId} {
+        allow get: if isValidId(semesterId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(semesterId)
+          && isValidSemester(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(semesterId)
+          && isValidSemester(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'academicYear', 'description', 'sortOrder', 'updatedAt']);
+        allow delete: if isValidId(semesterId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Teaching Units (UEs) ----------
+      match /ues/{ueId} {
+        allow get: if isValidId(ueId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(ueId)
+          && isValidUE(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/semesters/$(incoming().semesterId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(ueId)
+          && isValidUE(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().semesterId == existing().semesterId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'subject', 'professor', 'credits', 'description', 'sortOrder', 'updatedAt']);
+        allow delete: if isValidId(ueId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Study Notes ----------
+      match /notes/{noteId} {
+        allow get: if isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ueId', 'title', 'content', 'isPinned', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+        allow delete: if isValidId(noteId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Documents ----------
+      match /documents/{documentId} {
+        allow get: if isValidId(documentId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(documentId)
+          && isValidDocumentItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(documentId)
+          && isValidDocumentItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'externalUrl', 'updatedAt']);
+        allow delete: if isValidId(documentId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Thesis Meta Singleton ----------
+      match /thesis/{metaDoc} {
+        allow get: if isValidId(metaDoc) && metaDoc == 'meta' && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && metaDoc == 'meta'
+          && isValidThesisMeta(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && metaDoc == 'meta'
+          && isValidThesisMeta(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'studentName', 'supervisor', 'institution', 'defenseDate', 'targetWords', 'abstract', 'keywords', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // ---------- Thesis Chapters ----------
+      match /thesisChapters/{chapterId} {
+        allow get: if isValidId(chapterId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(chapterId)
+          && isValidThesisChapter(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(chapterId)
+          && isValidThesisChapter(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['number', 'title', 'status', 'targetWords', 'content', 'juryNotes', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+          );
+        allow delete: if isValidId(chapterId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Thesis Tasks ----------
+      match /thesisTasks/{taskId} {
+        allow get: if isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidThesisTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidThesisTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isDone', 'phase', 'title', 'dueDate', 'updatedAt']);
+        allow delete: if isValidId(taskId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Thesis References ----------
+      match /thesisReferences/{refId} {
+        allow get: if isValidId(refId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(refId)
+          && isValidThesisReference(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(refId)
+          && isValidThesisReference(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['citationKey', 'authors', 'year', 'title', 'venue', 'url', 'updatedAt']);
+        allow delete: if isValidId(refId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Saved Motivation Videos ----------
+      match /savedVideos/{videoId} {
+        allow get: if isValidId(videoId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(videoId)
+          && isValidSavedVideo(incoming(), userId, videoId)
+          && incoming().savedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(videoId)
+          && isValidSavedVideo(incoming(), userId, videoId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().videoId == existing().videoId
+          && incoming().savedAt == existing().savedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channel', 'category', 'personalNote', 'updatedAt']);
+        allow delete: if isValidId(videoId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

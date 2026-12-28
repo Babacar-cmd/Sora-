@@ -3,17 +3,20 @@ import { Download, Pin, Save, Trash2, X } from 'lucide-react';
 import { ConfirmModal, FullscreenModal, btnGhostCls, btnPrimaryCls } from './FlowbiteUI';
 import { MarkdownView } from './MarkdownView';
 import { countWords, estimateReadingMinutes, formatFrenchDateTime } from '../lib/format';
-import { apiFetch } from '../lib/api';
-import type { Note, UE } from '../types';
+import { createNote, deleteNote, updateNote } from '../lib/firestoreStore';
+import { parseFirestoreErrorMessage } from '../lib/firebase';
+import type { Note, Semester, UE } from '../types';
 
 interface NoteFullscreenModalProps {
   open: boolean;
+  userId: string;
   note: Note | null;
-  defaultUeId?: number;
+  defaultUeId?: string;
   ues: UE[];
+  semesters: Semester[];
   onClose: () => void;
   onSaved: (note: Note) => void;
-  onDeleted: (noteId: number) => void;
+  onDeleted: (noteId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -21,9 +24,11 @@ type EditorMode = 'edit' | 'split' | 'preview';
 
 export function NoteFullscreenModal({
   open,
+  userId,
   note,
   defaultUeId,
   ues,
+  semesters,
   onClose,
   onSaved,
   onDeleted,
@@ -31,7 +36,7 @@ export function NoteFullscreenModal({
 }: NoteFullscreenModalProps) {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [ueId, setUeId] = useState<number>(defaultUeId ?? ues[0]?.id ?? 0);
+  const [ueId, setUeId] = useState<string>(defaultUeId ?? ues[0]?.id ?? '');
   const [isPinned, setIsPinned] = useState(false);
   const [mode, setMode] = useState<EditorMode>('split');
   const [saving, setSaving] = useState(false);
@@ -50,7 +55,7 @@ export function NoteFullscreenModal({
     } else {
       setTitle('');
       setContent('# Nouvelle note\n\nRédigez vos idées en **Markdown**…\n');
-      setUeId(defaultUeId ?? ues[0]?.id ?? 0);
+      setUeId(defaultUeId ?? ues[0]?.id ?? '');
       setIsPinned(false);
       setMode('split');
     }
@@ -68,23 +73,34 @@ export function NoteFullscreenModal({
     }
     setSaving(true);
     try {
+      const ue = ues.find((u) => u.id === ueId);
+      const sem = ue ? semesters.find((s) => s.id === ue.semester_id) : undefined;
+      const meta = {
+        ue_code: ue?.code,
+        ue_title: ue?.title,
+        semester_id: sem?.id,
+        semester_code: sem?.code,
+      };
       let saved: Note;
       if (note) {
-        saved = await apiFetch<Note>(`/api/notes/${note.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ title: title.trim(), content, ue_id: ueId, is_pinned: isPinned }),
-        });
+        saved = await updateNote(
+          userId,
+          note.id,
+          { title: title.trim(), content, ue_id: ueId, is_pinned: isPinned, created_at: note.created_at },
+          meta
+        );
       } else {
-        saved = await apiFetch<Note>('/api/notes', {
-          method: 'POST',
-          body: JSON.stringify({ title: title.trim(), content, ue_id: ueId, is_pinned: isPinned }),
-        });
+        saved = await createNote(
+          userId,
+          { title: title.trim(), content, ue_id: ueId, is_pinned: isPinned },
+          meta
+        );
       }
       setDirty(false);
       onSaved(saved);
       onNotify(note ? 'Note mise à jour.' : 'Note créée avec succès.', 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur d’enregistrement.'), 'error');
     } finally {
       setSaving(false);
     }
@@ -106,13 +122,13 @@ export function NoteFullscreenModal({
     if (!note) return;
     setDeleting(true);
     try {
-      await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
+      await deleteNote(userId, note.id);
       setConfirmDelete(false);
       onDeleted(note.id);
       onNotify('Note supprimée.', 'info');
       onClose();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Erreur lors de la suppression.', 'error');
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur lors de la suppression.'), 'error');
     } finally {
       setDeleting(false);
     }
@@ -156,7 +172,7 @@ export function NoteFullscreenModal({
                 aria-label="Unité d’enseignement"
                 value={ueId}
                 onChange={(e) => {
-                  setUeId(Number(e.target.value));
+                  setUeId(e.target.value);
                   setDirty(true);
                 }}
                 className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 sm:flex-none max-w-[160px] sm:max-w-[230px] min-w-0 truncate outline-none focus:border-blue-600"
@@ -323,7 +339,7 @@ export function NoteFullscreenModal({
       <ConfirmModal
         open={confirmDelete}
         title="Supprimer cette note ?"
-        description={`La note « ${note?.title ?? ''} » sera définitivement supprimée de votre base SQLite.`}
+        description={`La note « ${note?.title ?? ''} » sera définitivement supprimée de votre espace Firestore.`}
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}
