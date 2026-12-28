@@ -179,6 +179,7 @@ app.post('/api/auth/change-password', requireAuth, (req: Request, res: Response)
 // ---------- PROTECTED API ----------
 
 app.get('/api/overview', requireAuth, (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const semesters = db
     .prepare(
       `SELECT s.*,

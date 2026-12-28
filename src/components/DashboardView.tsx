@@ -11,6 +11,7 @@ interface DashboardViewProps {
   onOpenNote: (note: Note) => void;
   onNewNote: (ueId?: number) => void;
   onNewSemester: () => void;
+  onNewUe: (semesterId: number) => void;
 }
 
 export function DashboardView({
@@ -19,6 +20,7 @@ export function DashboardView({
   onOpenNote,
   onNewNote,
   onNewSemester,
+  onNewUe,
 }: DashboardViewProps) {
   const { counts, semesters, ues, recentNotes, thesis } = overview;
   const targetWords = thesis.meta?.target_words || 12000;
@@ -154,9 +156,18 @@ export function DashboardView({
                   </div>
 
                   {semUes.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 py-2">
-                      Aucune unité d’enseignement enregistrée dans ce semestre.
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                        Aucune unité d’enseignement enregistrée dans ce semestre.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onNewUe(sem.id)}
+                        className="text-sm font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                      >
+                        + Ajouter une UE
+                      </button>
+                    </div>
                   ) : (
                     <div className="grid sm:grid-cols-2 gap-3.5">
                       {semUes.map((ue) => (

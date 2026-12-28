@@ -166,9 +166,9 @@ export default function App() {
     setLoadingWorkspace(true);
     try {
       const [ov, allNotes, allDocs] = await Promise.all([
-        apiFetch<OverviewData>('/api/overview'),
-        apiFetch<Note[]>('/api/notes'),
-        apiFetch<DocumentItem[]>('/api/documents'),
+        apiFetch<OverviewData>('/api/overview', { cache: 'no-store' }),
+        apiFetch<Note[]>('/api/notes', { cache: 'no-store' }),
+        apiFetch<DocumentItem[]>('/api/documents', { cache: 'no-store' }),
       ]);
       setOverview(ov);
       setNotes(allNotes);
@@ -282,16 +282,38 @@ export default function App() {
     e.preventDefault();
     try {
       if (editingSem) {
-        await apiFetch<Semester>(`/api/semesters/${editingSem.id}`, {
+        const updated = await apiFetch<Semester>(`/api/semesters/${editingSem.id}`, {
           method: 'PUT',
           body: JSON.stringify(semForm),
         });
+        setOverview((prev) =>
+          prev
+            ? {
+                ...prev,
+                semesters: prev.semesters.map((s) =>
+                  s.id === updated.id ? { ...s, ...updated } : s
+                ),
+              }
+            : prev
+        );
         notify(`Semestre ${semForm.code} mis à jour.`, 'success');
       } else {
         const created = await apiFetch<Semester>('/api/semesters', {
           method: 'POST',
           body: JSON.stringify(semForm),
         });
+        setOverview((prev) =>
+          prev
+            ? {
+                ...prev,
+                semesters: [
+                  ...prev.semesters,
+                  { ...created, ue_count: 0, note_count: 0, doc_count: 0 },
+                ],
+                counts: { ...prev.counts, semesters: prev.counts.semesters + 1 },
+              }
+            : prev
+        );
         setExpandedSemesters((prev) => ({ ...prev, [created.id]: true }));
         notify(`Semestre ${created.code} ajouté.`, 'success');
       }
@@ -493,7 +515,12 @@ export default function App() {
                       ) : (
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       )}
-                      <span className="truncate">{sem.code} · {sem.academic_year}</span>
+                      <span
+                        className="truncate"
+                        title={`${sem.code} — ${sem.title} (${sem.academic_year})`}
+                      >
+                        {sem.code} · {sem.title.replace(/^Semestre \d+\s*[—-]\s*/i, '') || sem.academic_year}
+                      </span>
                     </button>
                     <div className="flex items-center gap-0.5 opacity-80 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
                       <button
@@ -699,6 +726,7 @@ export default function App() {
               onOpenNote={openExistingNote}
               onNewNote={openNewNote}
               onNewSemester={openCreateSemester}
+              onNewUe={openCreateUe}
             />
           ) : route.view === 'soutenance' ? (
             <SoutenanceView
@@ -850,7 +878,28 @@ export default function App() {
         title={editingUe ? 'Modifier l’unité d’enseignement' : 'Nouvelle unité d’enseignement'}
       >
         <form onSubmit={handleSaveUe} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label htmlFor="ue-sem" className={labelCls}>
+              Semestre
+            </label>
+            <select
+              id="ue-sem"
+              disabled={Boolean(editingUe)}
+              value={ueForm.semester_id}
+              onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
+              className={inputCls}
+              required
+            >
+              {(overview?.semesters ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title && s.title.trim().toLowerCase() !== s.code.trim().toLowerCase()
+                    ? `${s.code} — ${s.title}`
+                    : s.code}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="ue-code" className={labelCls}>
                 Code
@@ -878,24 +927,6 @@ export default function App() {
                 onChange={(e) => setUeForm({ ...ueForm, credits: Number(e.target.value) })}
                 className={inputCls}
               />
-            </div>
-            <div>
-              <label htmlFor="ue-sem" className={labelCls}>
-                Semestre
-              </label>
-              <select
-                id="ue-sem"
-                disabled={Boolean(editingUe)}
-                value={ueForm.semester_id}
-                onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
-                className={inputCls}
-              >
-                {(overview?.semesters ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
           <div>
