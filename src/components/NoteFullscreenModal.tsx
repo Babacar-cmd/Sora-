@@ -5,15 +5,17 @@ import { MarkdownView } from './MarkdownView';
 import { countWords, estimateReadingMinutes, formatFrenchDateTime } from '../lib/format';
 import { createNote, deleteNote, updateNote } from '../lib/firestoreStore';
 import { parseFirestoreErrorMessage } from '../lib/firebase';
-import type { Note, Semester, UE } from '../types';
+import type { Note, Semester, Subject, UE } from '../types';
 
 interface NoteFullscreenModalProps {
   open: boolean;
   userId: string;
   note: Note | null;
   defaultUeId?: string;
+  defaultSubjectId?: string;
   ues: UE[];
   semesters: Semester[];
+  subjects: Subject[];
   onClose: () => void;
   onSaved: (note: Note) => void;
   onDeleted: (noteId: string) => void;
@@ -27,8 +29,10 @@ export function NoteFullscreenModal({
   userId,
   note,
   defaultUeId,
+  defaultSubjectId,
   ues,
   semesters,
+  subjects,
   onClose,
   onSaved,
   onDeleted,
@@ -37,6 +41,7 @@ export function NoteFullscreenModal({
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [ueId, setUeId] = useState<string>(defaultUeId ?? ues[0]?.id ?? '');
+  const [subjectId, setSubjectId] = useState<string>(defaultSubjectId ?? '');
   const [isPinned, setIsPinned] = useState(false);
   const [mode, setMode] = useState<EditorMode>('split');
   const [saving, setSaving] = useState(false);
@@ -47,20 +52,33 @@ export function NoteFullscreenModal({
   useEffect(() => {
     if (!open) return;
     if (note) {
+      const validSubj =
+        note.subject_id && subjects.some((s) => s.id === note.subject_id && s.ue_id === note.ue_id)
+          ? note.subject_id
+          : '';
       setTitle(note.title);
       setContent(note.content);
       setUeId(note.ue_id);
+      setSubjectId(validSubj);
       setIsPinned(Boolean(note.is_pinned));
       setMode('preview');
     } else {
+      const nextUeId = defaultUeId ?? ues[0]?.id ?? '';
+      const validSubj =
+        defaultSubjectId && subjects.some((s) => s.id === defaultSubjectId && s.ue_id === nextUeId)
+          ? defaultSubjectId
+          : '';
       setTitle('');
       setContent('# Nouvelle note\n\nRédigez vos idées en **Markdown**…\n');
-      setUeId(defaultUeId ?? ues[0]?.id ?? '');
+      setUeId(nextUeId);
+      setSubjectId(validSubj);
       setIsPinned(false);
       setMode('split');
     }
     setDirty(false);
-  }, [open, note, defaultUeId, ues]);
+  }, [open, note, defaultUeId, defaultSubjectId, ues, subjects]);
+
+  const ueSubjects = subjects.filter((s) => s.ue_id === ueId);
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -75,9 +93,14 @@ export function NoteFullscreenModal({
     try {
       const ue = ues.find((u) => u.id === ueId);
       const sem = ue ? semesters.find((s) => s.id === ue.semester_id) : undefined;
+      const validSubject =
+        subjectId ? subjects.find((s) => s.id === subjectId && s.ue_id === ueId) : undefined;
+      const safeSubjectId = validSubject?.id ?? '';
       const meta = {
         ue_code: ue?.code,
         ue_title: ue?.title,
+        subject_name: validSubject?.name,
+        subject_code: validSubject?.code,
         semester_id: sem?.id,
         semester_code: sem?.code,
       };
@@ -86,13 +109,26 @@ export function NoteFullscreenModal({
         saved = await updateNote(
           userId,
           note.id,
-          { title: title.trim(), content, ue_id: ueId, is_pinned: isPinned, created_at: note.created_at },
+          {
+            title: title.trim(),
+            content,
+            ue_id: ueId,
+            subject_id: safeSubjectId,
+            is_pinned: isPinned,
+            created_at: note.created_at,
+          },
           meta
         );
       } else {
         saved = await createNote(
           userId,
-          { title: title.trim(), content, ue_id: ueId, is_pinned: isPinned },
+          {
+            title: title.trim(),
+            content,
+            ue_id: ueId,
+            subject_id: safeSubjectId,
+            is_pinned: isPinned,
+          },
           meta
         );
       }
@@ -172,10 +208,14 @@ export function NoteFullscreenModal({
                 aria-label="Unité d’enseignement"
                 value={ueId}
                 onChange={(e) => {
-                  setUeId(e.target.value);
+                  const nextUe = e.target.value;
+                  setUeId(nextUe);
+                  if (!subjects.some((s) => s.id === subjectId && s.ue_id === nextUe)) {
+                    setSubjectId('');
+                  }
                   setDirty(true);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 sm:flex-none max-w-[160px] sm:max-w-[230px] min-w-0 truncate outline-none focus:border-blue-600"
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 flex-1 sm:flex-none max-w-[160px] sm:max-w-[200px] min-w-0 truncate outline-none focus:border-blue-600"
               >
                 {ues.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -183,10 +223,28 @@ export function NoteFullscreenModal({
                   </option>
                 ))}
               </select>
+              {ueSubjects.length > 0 && (
+                <select
+                  aria-label="Matière"
+                  value={subjectId}
+                  onChange={(e) => {
+                    setSubjectId(e.target.value);
+                    setDirty(true);
+                  }}
+                  className="hidden sm:block rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[200px] min-w-0 truncate outline-none focus:border-blue-600"
+                >
+                  <option value="">Général (toute l’UE)</option>
+                  {ueSubjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code ? `${s.code} — ${s.name}` : s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <span className="hidden xl:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                {words} mots · {minutes} min de lecture
-                {note?.updated_at ? ` · Modifié le ${formatFrenchDateTime(note.updated_at)}` : ''}
-                {dirty ? ' · Modifications non enregistrées' : ''}
+                {words} mots · {minutes} min
+                {note?.updated_at ? ` · ${formatFrenchDateTime(note.updated_at)}` : ''}
+                {dirty ? ' · Non enregistré' : ''}
               </span>
             </div>
 
@@ -273,6 +331,26 @@ export function NoteFullscreenModal({
             placeholder="Titre de votre note de cours…"
             className="w-full max-w-[1200px] mx-auto block font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white bg-transparent border-0 outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700"
           />
+          {ueSubjects.length > 0 && (
+            <div className="mt-2 sm:hidden">
+              <select
+                aria-label="Matière"
+                value={subjectId}
+                onChange={(e) => {
+                  setSubjectId(e.target.value);
+                  setDirty(true);
+                }}
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-blue-600"
+              >
+                <option value="">Matière : Général (toute l’UE)</option>
+                {ueSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code ? `${s.code} — ${s.name}` : s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="mt-2 md:hidden flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit">
               {(

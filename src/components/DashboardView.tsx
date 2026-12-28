@@ -333,6 +333,7 @@ export function DashboardView({
                   <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     <span className="truncate">
                       {note.semester_code} · {note.ue_code}
+                      {note.subject_name ? ` · ${note.subject_name}` : ''}
                     </span>
                     <span className="inline-flex items-center gap-1 shrink-0">
                       {note.is_pinned ? (

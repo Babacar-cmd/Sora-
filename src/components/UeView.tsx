@@ -52,7 +52,7 @@ interface UeViewProps {
   subjects: Subject[];
   globalSearch: string;
   onOpenNote: (note: Note) => void;
-  onNewNote: (ueId?: string) => void;
+  onNewNote: (ueId?: string, subjectId?: string) => void;
   onOpenDocument: (doc: DocumentItem) => void;
   onDocumentCreated: (doc: DocumentItem) => void;
   onSubjectCreated: (subj: Subject) => void;
@@ -89,6 +89,7 @@ export function UeView({
   );
   const [layout, setLayout] = useState<'grid' | 'table'>('grid');
   const [localSearch, setLocalSearch] = useState('');
+  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [docMode, setDocMode] = useState<'file' | 'link'>('file');
   const [docTitle, setDocTitle] = useState('');
@@ -116,24 +117,64 @@ export function UeView({
   useEffect(() => {
     setActiveTab(mode === 'all-docs' ? 'docs' : 'notes');
     setLocalSearch('');
+    setSelectedSubjectFilter('all');
   }, [mode, ue?.id]);
 
   const effectiveTab = mode === 'all-notes' ? 'notes' : mode === 'all-docs' ? 'docs' : activeTab;
   const searchQuery = (localSearch || globalSearch).trim().toLowerCase();
 
+  const ueSubjects = useMemo(
+    () => (mode === 'ue' && ue ? subjects.filter((s) => s.ue_id === ue.id) : []),
+    [mode, ue, subjects]
+  );
+
+  const ueNotes = useMemo(
+    () => (mode === 'ue' && ue ? notes.filter((n) => n.ue_id === ue.id) : notes),
+    [mode, ue, notes]
+  );
+
   const filteredNotes = useMemo(() => {
-    let list = mode === 'ue' && ue ? notes.filter((n) => n.ue_id === ue.id) : notes;
+    let list = ueNotes;
+    if (mode === 'ue' && ue && selectedSubjectFilter !== 'all') {
+      if (selectedSubjectFilter === 'none') {
+        list = list.filter((n) => !n.subject_id);
+      } else {
+        list = list.filter((n) => n.subject_id === selectedSubjectFilter);
+      }
+    }
     if (searchQuery) {
       list = list.filter(
         (n) =>
           n.title.toLowerCase().includes(searchQuery) ||
           n.content.toLowerCase().includes(searchQuery) ||
           (n.ue_title ?? '').toLowerCase().includes(searchQuery) ||
-          (n.ue_code ?? '').toLowerCase().includes(searchQuery)
+          (n.ue_code ?? '').toLowerCase().includes(searchQuery) ||
+          (n.subject_name ?? '').toLowerCase().includes(searchQuery)
       );
     }
     return list;
-  }, [mode, ue, notes, searchQuery]);
+  }, [mode, ue, ueNotes, selectedSubjectFilter, searchQuery]);
+
+  const noteCountForSubject = (subjectId: string) =>
+    notes.filter((n) => n.subject_id === subjectId).length;
+
+  const generalUeNoteCount = useMemo(
+    () => (mode === 'ue' && ue ? ueNotes.filter((n) => !n.subject_id).length : 0),
+    [mode, ue, ueNotes]
+  );
+
+  const activeFilterSubjectId =
+    mode === 'ue' && selectedSubjectFilter !== 'all' && selectedSubjectFilter !== 'none'
+      ? selectedSubjectFilter
+      : undefined;
+
+  const activeFilterSubjectName = useMemo(
+    () =>
+      activeFilterSubjectId
+        ? ueSubjects.find((s) => s.id === activeFilterSubjectId)?.name
+        : undefined,
+    [activeFilterSubjectId, ueSubjects]
+  );
 
   const filteredDocs = useMemo(() => {
     let list = mode === 'ue' && ue ? documents.filter((d) => d.ue_id === ue.id) : documents;
@@ -151,7 +192,7 @@ export function UeView({
 
   const filteredSubjects = useMemo(() => {
     if (mode !== 'ue' || !ue) return [];
-    let list = subjects.filter((s) => s.ue_id === ue.id);
+    let list = ueSubjects;
     if (searchQuery) {
       list = list.filter(
         (s) =>
@@ -162,12 +203,9 @@ export function UeView({
       );
     }
     return list;
-  }, [mode, ue, subjects, searchQuery]);
+  }, [mode, ue, ueSubjects, searchQuery]);
 
-  const ueSubjectCount = useMemo(
-    () => (mode === 'ue' && ue ? subjects.filter((s) => s.ue_id === ue.id).length : 0),
-    [mode, ue, subjects]
-  );
+  const ueSubjectCount = ueSubjects.length;
 
   const openCreateSubject = () => {
     if (!ue) return;
@@ -248,8 +286,11 @@ export function UeView({
       await deleteSubject(userId, deletingSubject.id);
       const removedId = deletingSubject.id;
       setDeletingSubject(null);
+      if (selectedSubjectFilter === removedId) {
+        setSelectedSubjectFilter('all');
+      }
       onSubjectDeleted(removedId);
-      onNotify('Matière supprimée.', 'info');
+      onNotify('Matière supprimée. Les notes associées restent dans l’UE.', 'info');
     } catch (err) {
       onNotify(parseFirestoreErrorMessage(err, 'Impossible de supprimer cette matière.'), 'error');
     } finally {
@@ -435,7 +476,11 @@ export function UeView({
                 <FolderPlus className="w-4 h-4" />
                 <span className="hidden sm:inline">Document</span>
               </button>
-              <button type="button" onClick={() => onNewNote(ue?.id)} className={btnPrimaryCls}>
+              <button
+                type="button"
+                onClick={() => onNewNote(ue?.id, activeFilterSubjectId)}
+                className={btnPrimaryCls}
+              >
                 <Plus className="w-4 h-4" />
                 <span>Nouvelle note</span>
               </button>
@@ -501,6 +546,25 @@ export function UeView({
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
             />
           </div>
+
+          {mode === 'ue' && effectiveTab === 'notes' && ueSubjects.length > 0 && (
+            <select
+              aria-label="Filtrer par matière"
+              value={selectedSubjectFilter}
+              onChange={(e) => setSelectedSubjectFilter(e.target.value)}
+              className="w-full sm:w-auto sm:max-w-[230px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-blue-600"
+            >
+              <option value="all">Toutes les matières ({ueNotes.length})</option>
+              {ueSubjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({noteCountForSubject(s.id)})
+                </option>
+              ))}
+              {generalUeNoteCount > 0 && (
+                <option value="none">Général sans matière ({generalUeNoteCount})</option>
+              )}
+            </select>
+          )}
         </div>
 
         <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit shrink-0">
@@ -539,28 +603,39 @@ export function UeView({
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden grid md:grid-cols-12 items-center">
             <div className="md:col-span-7 p-6 sm:p-10">
               <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                Aucune note trouvée
+                {activeFilterSubjectName
+                  ? `Aucune note pour « ${activeFilterSubjectName} »`
+                  : selectedSubjectFilter === 'none'
+                    ? 'Aucune note générale sans matière'
+                    : 'Aucune note trouvée'}
               </h3>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-md leading-relaxed">
-                Créez une nouvelle note en Markdown pour capitaliser vos cours, schémas de code et points d’examen en lecture plein écran.
+                {activeFilterSubjectName
+                  ? `Rédigez votre première fiche de cours rattachée à la matière « ${activeFilterSubjectName} ».`
+                  : 'Créez une nouvelle note en Markdown pour capitaliser vos cours, schémas de code et points d’examen en lecture plein écran.'}
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                {searchQuery && (
+                {(searchQuery || selectedSubjectFilter !== 'all') && (
                   <button
                     type="button"
-                    onClick={() => setLocalSearch('')}
+                    onClick={() => {
+                      setLocalSearch('');
+                      setSelectedSubjectFilter('all');
+                    }}
                     className={btnSecondaryCls}
                   >
-                    Effacer le filtre
+                    Tout afficher
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => onNewNote(ue?.id)}
+                  onClick={() => onNewNote(ue?.id, activeFilterSubjectId)}
                   className={btnPrimaryCls}
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Créer une première note</span>
+                  <span>
+                    {activeFilterSubjectName ? 'Écrire une note' : 'Créer une première note'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -591,8 +666,9 @@ export function UeView({
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       <span className="truncate">
-                        {note.semester_code ? `${note.semester_code} · ` : ''}
+                        {mode !== 'ue' && note.semester_code ? `${note.semester_code} · ` : ''}
                         {note.ue_code ?? ''}
+                        {note.subject_name ? ` · ${note.subject_name}` : ''}
                       </span>
                       {note.is_pinned ? (
                         <Pin className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
@@ -615,10 +691,11 @@ export function UeView({
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <table className="w-full min-w-[520px] text-sm text-left">
+            <table className="w-full min-w-[560px] text-sm text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                 <tr>
                   <th className="px-4 py-3">Titre</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Matière</th>
                   <th className="px-4 py-3 whitespace-nowrap">UE</th>
                   <th className="px-4 py-3 whitespace-nowrap text-right">Lecture</th>
                   <th className="px-4 py-3 whitespace-nowrap text-right">Mise à jour</th>
@@ -638,6 +715,9 @@ export function UeView({
                         ) : null}
                         <span className="line-clamp-1">{note.title}</span>
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-[180px] truncate">
+                      {note.subject_name || 'Général'}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">
                       {note.ue_code}
@@ -682,93 +762,23 @@ export function UeView({
           </div>
         ) : layout === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
-            {filteredSubjects.map((subj) => (
-              <div
-                key={subj.id}
-                className="group relative p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-600/50 dark:hover:border-blue-500/50 transition-colors flex flex-col justify-between gap-4 min-h-[148px]"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-mono font-medium text-blue-700 dark:text-blue-400 tabular-nums">
-                      {subj.code || ue?.code || 'MAT'}
-                    </span>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditSubject(subj)}
-                        title={`Modifier ${subj.name}`}
-                        aria-label={`Modifier ${subj.name}`}
-                        className="p-1.5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeletingSubject(subj)}
-                        title={`Supprimer ${subj.name}`}
-                        aria-label={`Supprimer ${subj.name}`}
-                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <h3 className="mt-1.5 font-display text-base font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                    {subj.name}
-                  </h3>
-                  {subj.description && (
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {subj.description}
-                    </p>
-                  )}
-                </div>
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  <span className="truncate">{subj.professor || 'Enseignant non précisé'}</span>
-                  {subj.hours > 0 && <span className="shrink-0 font-medium">{subj.hours} h</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <table className="w-full min-w-[560px] text-sm text-left">
-              <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                <tr>
-                  <th className="px-4 py-3">Matière</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Code</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Enseignant(e)</th>
-                  <th className="px-4 py-3 whitespace-nowrap text-right">Volume</th>
-                  <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {filteredSubjects.map((subj) => (
-                  <tr
-                    key={subj.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900 dark:text-white">{subj.name}</p>
-                      {subj.description && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                          {subj.description}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">
-                      {subj.code || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {subj.professor || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap text-right tabular-nums">
-                      {subj.hours > 0 ? `${subj.hours} h` : '—'}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1">
+            {filteredSubjects.map((subj) => {
+              const count = noteCountForSubject(subj.id);
+              return (
+                <div
+                  key={subj.id}
+                  className="group relative p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-600/50 dark:hover:border-blue-500/50 transition-colors flex flex-col justify-between gap-4 min-h-[168px]"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-mono font-medium text-blue-700 dark:text-blue-400 tabular-nums">
+                        {subj.code || ue?.code || 'MAT'}
+                      </span>
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => openEditSubject(subj)}
+                          title={`Modifier ${subj.name}`}
                           aria-label={`Modifier ${subj.name}`}
                           className="p-1.5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
                         >
@@ -777,15 +787,134 @@ export function UeView({
                         <button
                           type="button"
                           onClick={() => setDeletingSubject(subj)}
+                          title={`Supprimer ${subj.name}`}
                           aria-label={`Supprimer ${subj.name}`}
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
+                    </div>
+                    <h3 className="mt-1.5 font-display text-base font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                      {subj.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                      {subj.professor || 'Enseignant non précisé'}
+                      {subj.hours > 0 ? ` · ${subj.hours} h` : ''}
+                    </p>
+                    {subj.description && (
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        {subj.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSubjectFilter(subj.id);
+                        setActiveTab('notes');
+                      }}
+                      className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors"
+                    >
+                      {count} note{count > 1 ? 's' : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNewNote(ue?.id, subj.id)}
+                      className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Écrire une note</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <table className="w-full min-w-[640px] text-sm text-left">
+              <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="px-4 py-3">Matière</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Code</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Enseignant(e)</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Volume</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Notes</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {filteredSubjects.map((subj) => {
+                  const count = noteCountForSubject(subj.id);
+                  return (
+                    <tr
+                      key={subj.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-900 dark:text-white">{subj.name}</p>
+                        {subj.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                            {subj.description}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">
+                        {subj.code || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {subj.professor || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap text-right tabular-nums">
+                        {subj.hours > 0 ? `${subj.hours} h` : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap text-right tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSubjectFilter(subj.id);
+                            setActiveTab('notes');
+                          }}
+                          className="font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          {count} note{count > 1 ? 's' : ''}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onNewNote(ue?.id, subj.id)}
+                            title={`Écrire une note pour ${subj.name}`}
+                            aria-label={`Écrire une note pour ${subj.name}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Note</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditSubject(subj)}
+                            aria-label={`Modifier ${subj.name}`}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingSubject(subj)}
+                            aria-label={`Supprimer ${subj.name}`}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1155,7 +1284,7 @@ export function UeView({
       <ConfirmModal
         open={Boolean(deletingSubject)}
         title="Supprimer cette matière ?"
-        description={`La matière « ${deletingSubject?.name ?? ''} » sera définitivement supprimée de cette UE.`}
+        description={`La matière « ${deletingSubject?.name ?? ''} » sera supprimée de cette UE. Les notes qui lui étaient rattachées seront conservées en tant que notes générales de l’UE.`}
         loading={deletingSubjectLoading}
         onConfirm={handleConfirmDeleteSubject}
         onCancel={() => setDeletingSubject(null)}

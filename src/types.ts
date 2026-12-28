@@ -37,11 +37,13 @@ export interface Subject {
   description: string;
   sort_order: number;
   created_at: string;
+  note_count?: number;
 }
 
 export interface Note {
   id: string;
   ue_id: string;
+  subject_id?: string;
   title: string;
   content: string;
   is_pinned: number;
@@ -49,6 +51,8 @@ export interface Note {
   updated_at: string;
   ue_code?: string;
   ue_title?: string;
+  subject_name?: string;
+  subject_code?: string;
   semester_id?: string;
   semester_code?: string;
 }

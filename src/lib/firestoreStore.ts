@@ -219,14 +219,18 @@ function mapNote(
   id: string,
   d: Record<string, unknown>,
   ueMap?: Map<string, UE>,
-  semMap?: Map<string, Semester>
+  semMap?: Map<string, Semester>,
+  subjectMap?: Map<string, Subject>
 ): Note {
   const ueId = String(d.ueId ?? '');
+  const subjectId = String(d.subjectId ?? '');
   const ue = ueMap?.get(ueId);
   const sem = ue ? semMap?.get(ue.semester_id) : undefined;
+  const subj = subjectId ? subjectMap?.get(subjectId) : undefined;
   return {
     id,
     ue_id: ueId,
+    subject_id: subj ? subjectId : '',
     title: String(d.title ?? ''),
     content: String(d.content ?? ''),
     is_pinned: d.isPinned ? 1 : 0,
@@ -234,6 +238,8 @@ function mapNote(
     updated_at: tsToIso(d.updatedAt),
     ue_code: ue?.code,
     ue_title: ue?.title,
+    subject_name: subj?.name,
+    subject_code: subj?.code,
     semester_id: sem?.id,
     semester_code: sem?.code,
   };
@@ -367,12 +373,13 @@ export async function loadWorkspaceData(uid: string): Promise<{
       .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
     const ueMap = new Map(ues.map((u) => [u.id, u]));
 
-    const subjects = subjSnap.docs
+    const subjectsRaw = subjSnap.docs
       .map((d) => mapSubject(d.id, d.data()))
       .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
+    const subjectMap = new Map(subjectsRaw.map((s) => [s.id, s]));
 
     const notes = noteSnap.docs
-      .map((d) => mapNote(d.id, d.data(), ueMap, semMap))
+      .map((d) => mapNote(d.id, d.data(), ueMap, semMap, subjectMap))
       .sort((a, b) => {
         if (b.is_pinned !== a.is_pinned) return b.is_pinned - a.is_pinned;
         return b.updated_at.localeCompare(a.updated_at);
@@ -385,9 +392,20 @@ export async function loadWorkspaceData(uid: string): Promise<{
     const noteCountByUe = new Map<string, number>();
     const docCountByUe = new Map<string, number>();
     const subjectCountByUe = new Map<string, number>();
-    for (const n of notes) noteCountByUe.set(n.ue_id, (noteCountByUe.get(n.ue_id) ?? 0) + 1);
+    const noteCountBySubject = new Map<string, number>();
+    for (const n of notes) {
+      noteCountByUe.set(n.ue_id, (noteCountByUe.get(n.ue_id) ?? 0) + 1);
+      if (n.subject_id) {
+        noteCountBySubject.set(n.subject_id, (noteCountBySubject.get(n.subject_id) ?? 0) + 1);
+      }
+    }
     for (const d of documents) docCountByUe.set(d.ue_id, (docCountByUe.get(d.ue_id) ?? 0) + 1);
-    for (const s of subjects) subjectCountByUe.set(s.ue_id, (subjectCountByUe.get(s.ue_id) ?? 0) + 1);
+    for (const s of subjectsRaw) subjectCountByUe.set(s.ue_id, (subjectCountByUe.get(s.ue_id) ?? 0) + 1);
+
+    const subjects = subjectsRaw.map((s) => ({
+      ...s,
+      note_count: noteCountBySubject.get(s.id) ?? 0,
+    }));
 
     const enrichedUes = ues.map((u) => ({
       ...u,
@@ -799,7 +817,24 @@ export async function updateSubject(
 
 export async function deleteSubject(uid: string, id: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'users', uid, 'subjects', id));
+    const notesSnap = await getDocs(ownedQuery(uid, 'notes'));
+    const noteDocs = notesSnap.docs.filter((d) => String(d.data().subjectId ?? '') === id);
+    for (let i = 0; i < noteDocs.length; i += BATCH_CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      for (const noteDoc of noteDocs.slice(i, i + BATCH_CHUNK_SIZE)) {
+        batch.update(noteDoc.ref, {
+          subjectId: '',
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (i + BATCH_CHUNK_SIZE >= noteDocs.length) {
+        batch.delete(doc(db, 'users', uid, 'subjects', id));
+      }
+      await batch.commit();
+    }
+    if (noteDocs.length === 0) {
+      await deleteDoc(doc(db, 'users', uid, 'subjects', id));
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}/subjects/${id}`);
   }
@@ -808,11 +843,19 @@ export async function deleteSubject(uid: string, id: string): Promise<void> {
 // ---------- Notes ----------
 export async function createNote(
   uid: string,
-  input: { ue_id: string; title: string; content: string; is_pinned: boolean },
-  meta?: { ue_code?: string; ue_title?: string; semester_id?: string; semester_code?: string }
+  input: { ue_id: string; subject_id?: string; title: string; content: string; is_pinned: boolean },
+  meta?: {
+    ue_code?: string;
+    ue_title?: string;
+    subject_name?: string;
+    subject_code?: string;
+    semester_id?: string;
+    semester_code?: string;
+  }
 ): Promise<Note> {
   const ref = doc(userCol(uid, 'notes'));
   const ueId = clip(input.ue_id, 128);
+  const subjectId = clip(input.subject_id ?? '', 128);
   const title = clip(input.title, 180) || 'Note sans titre';
   const content = clipRaw(input.content, 50000);
   const isPinned = Boolean(input.is_pinned);
@@ -820,6 +863,7 @@ export async function createNote(
     await setDoc(ref, {
       ownerId: uid,
       ueId,
+      subjectId,
       title,
       content,
       isPinned,
@@ -830,6 +874,7 @@ export async function createNote(
     return {
       id: ref.id,
       ue_id: ueId,
+      subject_id: subjectId,
       title,
       content,
       is_pinned: isPinned ? 1 : 0,
@@ -845,17 +890,33 @@ export async function createNote(
 export async function updateNote(
   uid: string,
   id: string,
-  input: { ue_id: string; title: string; content: string; is_pinned: boolean; created_at?: string },
-  meta?: { ue_code?: string; ue_title?: string; semester_id?: string; semester_code?: string }
+  input: {
+    ue_id: string;
+    subject_id?: string;
+    title: string;
+    content: string;
+    is_pinned: boolean;
+    created_at?: string;
+  },
+  meta?: {
+    ue_code?: string;
+    ue_title?: string;
+    subject_name?: string;
+    subject_code?: string;
+    semester_id?: string;
+    semester_code?: string;
+  }
 ): Promise<Note> {
   const ref = doc(db, 'users', uid, 'notes', id);
   const ueId = clip(input.ue_id, 128);
+  const subjectId = clip(input.subject_id ?? '', 128);
   const title = clip(input.title, 180) || 'Note sans titre';
   const content = clipRaw(input.content, 50000);
   const isPinned = Boolean(input.is_pinned);
   try {
     await updateDoc(ref, {
       ueId,
+      subjectId,
       title,
       content,
       isPinned,
@@ -864,6 +925,7 @@ export async function updateNote(
     return {
       id,
       ue_id: ueId,
+      subject_id: subjectId,
       title,
       content,
       is_pinned: isPinned ? 1 : 0,

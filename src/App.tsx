@@ -112,6 +112,7 @@ export default function App() {
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [defaultNoteUeId, setDefaultNoteUeId] = useState<string | undefined>(undefined);
+  const [defaultNoteSubjectId, setDefaultNoteSubjectId] = useState<string | undefined>(undefined);
   const [activeDoc, setActiveDoc] = useState<DocumentItem | null>(null);
 
   // Settings modal
@@ -223,7 +224,7 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const openNewNote = (ueId?: string) => {
+  const openNewNote = (ueId?: string, subjectId?: string) => {
     const fallbackUe =
       ueId ?? (route.view === 'ue' ? route.ueId : overview?.ues[0]?.id);
     if (!fallbackUe) {
@@ -232,12 +233,14 @@ export default function App() {
     }
     setEditingNote(null);
     setDefaultNoteUeId(fallbackUe);
+    setDefaultNoteSubjectId(subjectId);
     setNoteModalOpen(true);
   };
 
   const openExistingNote = (note: Note) => {
     setEditingNote(note);
     setDefaultNoteUeId(note.ue_id);
+    setDefaultNoteSubjectId(note.subject_id || undefined);
     setNoteModalOpen(true);
   };
 
@@ -288,11 +291,25 @@ export default function App() {
 
   const handleSubjectUpdated = (subj: Subject) => {
     setSubjects((prev) => prev.map((s) => (s.id === subj.id ? subj : s)));
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.subject_id === subj.id
+          ? { ...n, subject_name: subj.name, subject_code: subj.code }
+          : n
+      )
+    );
     refreshOverviewSilent();
   };
 
   const handleSubjectDeleted = (subjectId: string) => {
     setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.subject_id === subjectId
+          ? { ...n, subject_id: '', subject_name: undefined, subject_code: undefined }
+          : n
+      )
+    );
     refreshOverviewSilent();
   };
 
@@ -955,8 +972,10 @@ export default function App() {
         userId={authUser.uid}
         note={editingNote}
         defaultUeId={defaultNoteUeId}
+        defaultSubjectId={defaultNoteSubjectId}
         ues={overview?.ues ?? []}
         semesters={overview?.semesters ?? []}
+        subjects={subjects}
         onClose={() => setNoteModalOpen(false)}
         onSaved={handleNoteSaved}
         onDeleted={handleNoteDeleted}

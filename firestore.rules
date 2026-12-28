@@ -95,16 +95,26 @@ service cloud.firestore {
 
     function isValidNote(data, userId) {
       return data.keys().hasAll(['ownerId', 'ueId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'ueId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ueId', 'subjectId', 'title', 'content', 'isPinned', 'createdAt', 'updatedAt'])
         && data.ownerId is string
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && isValidId(data.ueId)
+        && (!('subjectId' in data) || data.subjectId == '' || isValidId(data.subjectId))
         && isStr(data.title, 1, 180)
         && isStr(data.content, 0, 50000)
         && data.isPinned is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function hasValidNoteSubject(userId, data) {
+      return !('subjectId' in data)
+        || data.subjectId == ''
+        || (
+          exists(/databases/$(database)/documents/users/$(userId)/subjects/$(data.subjectId))
+          && get(/databases/$(database)/documents/users/$(userId)/subjects/$(data.subjectId)).data.ueId == data.ueId
+        );
     }
 
     function isValidDocumentItem(data, userId) {
@@ -296,15 +306,17 @@ service cloud.firestore {
           && isValidNote(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId))
+          && hasValidNoteSubject(userId, incoming());
         allow update: if isVerifiedOwner(userId)
           && isValidId(noteId)
           && isValidNote(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['ueId', 'title', 'content', 'isPinned', 'updatedAt'])
-          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ueId', 'subjectId', 'title', 'content', 'isPinned', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId))
+          && hasValidNoteSubject(userId, incoming());
         allow delete: if isValidId(noteId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
       }
 
