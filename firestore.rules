@@ -126,6 +126,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSubject(data, userId) {
+      return data.keys().hasAll(['ownerId', 'ueId', 'name', 'code', 'professor', 'hours', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ueId', 'name', 'code', 'professor', 'hours', 'description', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ueId)
+        && isStr(data.name, 1, 140)
+        && isStr(data.code, 0, 24)
+        && isStr(data.professor, 0, 120)
+        && isNumRange(data.hours, 0, 500)
+        && isStr(data.description, 0, 400)
+        && isNumRange(data.sortOrder, 0, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidThesisMeta(data, userId) {
       return data.keys().hasAll(['ownerId', 'title', 'subtitle', 'studentName', 'supervisor', 'institution', 'defenseDate', 'targetWords', 'abstract', 'keywords', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'title', 'subtitle', 'studentName', 'supervisor', 'institution', 'defenseDate', 'targetWords', 'abstract', 'keywords', 'updatedAt'])
@@ -309,6 +326,27 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'externalUrl', 'updatedAt']);
         allow delete: if isValidId(documentId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      // ---------- Subjects (Matières inside an UE) ----------
+      match /subjects/{subjectId} {
+        allow get: if isValidId(subjectId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(subjectId)
+          && isValidSubject(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(subjectId)
+          && isValidSubject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().ueId == existing().ueId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'professor', 'hours', 'description', 'sortOrder', 'updatedAt']);
+        allow delete: if isValidId(subjectId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
       }
 
       // ---------- Thesis Meta Singleton ----------

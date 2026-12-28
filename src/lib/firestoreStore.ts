@@ -24,6 +24,7 @@ import type {
   OverviewData,
   SavedVideo,
   Semester,
+  Subject,
   ThesisChapter,
   ThesisData,
   ThesisMeta,
@@ -200,6 +201,20 @@ function mapUE(id: string, d: Record<string, unknown>): UE {
   };
 }
 
+function mapSubject(id: string, d: Record<string, unknown>): Subject {
+  return {
+    id,
+    ue_id: String(d.ueId ?? ''),
+    name: String(d.name ?? ''),
+    code: String(d.code ?? ''),
+    professor: String(d.professor ?? ''),
+    hours: Number(d.hours ?? 0),
+    description: String(d.description ?? ''),
+    sort_order: Number(d.sortOrder ?? 0),
+    created_at: tsToIso(d.createdAt),
+  };
+}
+
 function mapNote(
   id: string,
   d: Record<string, unknown>,
@@ -328,11 +343,13 @@ export async function loadWorkspaceData(uid: string): Promise<{
   overview: OverviewData;
   notes: Note[];
   documents: DocumentItem[];
+  subjects: Subject[];
 }> {
   try {
-    const [semSnap, ueSnap, noteSnap, docSnap, metaSnap, chSnap, vidSnap] = await Promise.all([
+    const [semSnap, ueSnap, subjSnap, noteSnap, docSnap, metaSnap, chSnap, vidSnap] = await Promise.all([
       getDocs(ownedQuery(uid, 'semesters')),
       getDocs(ownedQuery(uid, 'ues')),
+      getDocs(ownedQuery(uid, 'subjects')),
       getDocs(ownedQuery(uid, 'notes')),
       getDocs(ownedQuery(uid, 'documents')),
       getDoc(doc(db, 'users', uid, 'thesis', 'meta')),
@@ -350,6 +367,10 @@ export async function loadWorkspaceData(uid: string): Promise<{
       .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
     const ueMap = new Map(ues.map((u) => [u.id, u]));
 
+    const subjects = subjSnap.docs
+      .map((d) => mapSubject(d.id, d.data()))
+      .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
+
     const notes = noteSnap.docs
       .map((d) => mapNote(d.id, d.data(), ueMap, semMap))
       .sort((a, b) => {
@@ -363,13 +384,16 @@ export async function loadWorkspaceData(uid: string): Promise<{
 
     const noteCountByUe = new Map<string, number>();
     const docCountByUe = new Map<string, number>();
+    const subjectCountByUe = new Map<string, number>();
     for (const n of notes) noteCountByUe.set(n.ue_id, (noteCountByUe.get(n.ue_id) ?? 0) + 1);
     for (const d of documents) docCountByUe.set(d.ue_id, (docCountByUe.get(d.ue_id) ?? 0) + 1);
+    for (const s of subjects) subjectCountByUe.set(s.ue_id, (subjectCountByUe.get(s.ue_id) ?? 0) + 1);
 
     const enrichedUes = ues.map((u) => ({
       ...u,
       note_count: noteCountByUe.get(u.id) ?? 0,
       doc_count: docCountByUe.get(u.id) ?? 0,
+      subject_count: subjectCountByUe.get(u.id) ?? 0,
     }));
 
     const enrichedSemesters = semesters.map((s) => {
@@ -397,6 +421,7 @@ export async function loadWorkspaceData(uid: string): Promise<{
           ues: enrichedUes.length,
           notes: notes.length,
           documents: documents.length,
+          subjects: subjects.length,
           savedVideos: vidSnap.size,
         },
         thesis: {
@@ -408,6 +433,7 @@ export async function loadWorkspaceData(uid: string): Promise<{
       },
       notes,
       documents,
+      subjects,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, `users/${uid}`);
@@ -500,10 +526,14 @@ export async function deleteSemesterCascade(uid: string, semesterId: string): Pr
     const localDocIds: string[] = [];
 
     if (ueIds.size > 0) {
-      const [noteSnap, docSnap] = await Promise.all([
+      const [subjSnap, noteSnap, docSnap] = await Promise.all([
+        getDocs(ownedQuery(uid, 'subjects')),
         getDocs(ownedQuery(uid, 'notes')),
         getDocs(ownedQuery(uid, 'documents')),
       ]);
+      for (const d of subjSnap.docs) {
+        if (ueIds.has(String(d.data().ueId ?? ''))) refsToDelete.push(d.ref);
+      }
       for (const d of noteSnap.docs) {
         if (ueIds.has(String(d.data().ueId ?? ''))) refsToDelete.push(d.ref);
       }
@@ -524,9 +554,10 @@ export async function deleteSemesterCascade(uid: string, semesterId: string): Pr
 
 export async function clearAllAcademicData(uid: string): Promise<void> {
   try {
-    const [semSnap, ueSnap, noteSnap, docSnap] = await Promise.all([
+    const [semSnap, ueSnap, subjSnap, noteSnap, docSnap] = await Promise.all([
       getDocs(ownedQuery(uid, 'semesters')),
       getDocs(ownedQuery(uid, 'ues')),
+      getDocs(ownedQuery(uid, 'subjects')),
       getDocs(ownedQuery(uid, 'notes')),
       getDocs(ownedQuery(uid, 'documents')),
     ]);
@@ -534,6 +565,7 @@ export async function clearAllAcademicData(uid: string): Promise<void> {
     const refs = [
       ...docSnap.docs.map((d) => d.ref),
       ...noteSnap.docs.map((d) => d.ref),
+      ...subjSnap.docs.map((d) => d.ref),
       ...ueSnap.docs.map((d) => d.ref),
       ...semSnap.docs.map((d) => d.ref),
     ];
@@ -651,12 +683,14 @@ export async function updateUe(
 
 export async function deleteUeCascade(uid: string, ueId: string): Promise<void> {
   try {
-    const [noteSnap, docSnap] = await Promise.all([
+    const [subjSnap, noteSnap, docSnap] = await Promise.all([
+      getDocs(query(userCol(uid, 'subjects'), where('ownerId', '==', uid), where('ueId', '==', ueId), limit(QUERY_LIMIT))),
       getDocs(query(userCol(uid, 'notes'), where('ownerId', '==', uid), where('ueId', '==', ueId), limit(QUERY_LIMIT))),
       getDocs(query(userCol(uid, 'documents'), where('ownerId', '==', uid), where('ueId', '==', ueId), limit(QUERY_LIMIT))),
     ]);
     const localDocIds = docSnap.docs.map((d) => d.id);
     const refs = [
+      ...subjSnap.docs.map((d) => d.ref),
       ...noteSnap.docs.map((d) => d.ref),
       ...docSnap.docs.map((d) => d.ref),
       doc(db, 'users', uid, 'ues', ueId),
@@ -665,6 +699,109 @@ export async function deleteUeCascade(uid: string, ueId: string): Promise<void> 
     await clearLocalFiles(localDocIds);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${uid}/ues/${ueId}`);
+  }
+}
+
+// ---------- Subjects (Matières) ----------
+export async function createSubject(
+  uid: string,
+  input: {
+    ue_id: string;
+    name: string;
+    code: string;
+    professor: string;
+    hours: number;
+    description: string;
+  },
+  sortOrder: number
+): Promise<Subject> {
+  const ref = doc(userCol(uid, 'subjects'));
+  const ueId = clip(input.ue_id, 128);
+  const name = clip(input.name, 140) || 'Matière';
+  const code = clip(input.code, 24);
+  const professor = clip(input.professor, 120);
+  const hours = clampNum(input.hours, 0, 500, 0);
+  const description = clip(input.description, 400);
+  const order = clampNum(sortOrder, 0, 100000, 0);
+  try {
+    await setDoc(ref, {
+      ownerId: uid,
+      ueId,
+      name,
+      code,
+      professor,
+      hours,
+      description,
+      sortOrder: order,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id: ref.id,
+      ue_id: ueId,
+      name,
+      code,
+      professor,
+      hours,
+      description,
+      sort_order: order,
+      created_at: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `users/${uid}/subjects/${ref.id}`);
+  }
+}
+
+export async function updateSubject(
+  uid: string,
+  id: string,
+  input: {
+    ue_id: string;
+    name: string;
+    code: string;
+    professor: string;
+    hours: number;
+    description: string;
+    sort_order: number;
+    created_at?: string;
+  }
+): Promise<Subject> {
+  const ref = doc(db, 'users', uid, 'subjects', id);
+  const name = clip(input.name, 140) || 'Matière';
+  const code = clip(input.code, 24);
+  const professor = clip(input.professor, 120);
+  const hours = clampNum(input.hours, 0, 500, 0);
+  const description = clip(input.description, 400);
+  try {
+    await updateDoc(ref, {
+      name,
+      code,
+      professor,
+      hours,
+      description,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      ue_id: input.ue_id,
+      name,
+      code,
+      professor,
+      hours,
+      description,
+      sort_order: input.sort_order,
+      created_at: input.created_at ?? new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/subjects/${id}`);
+  }
+}
+
+export async function deleteSubject(uid: string, id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'subjects', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/subjects/${id}`);
   }
 }
 
@@ -1233,6 +1370,7 @@ export async function exportUserBackupJson(uid: string): Promise<Blob> {
     app: 'Sora+',
     semesters: workspace.overview.semesters,
     ues: workspace.overview.ues,
+    subjects: workspace.subjects,
     notes: workspace.notes,
     documents: workspace.documents,
     thesis,

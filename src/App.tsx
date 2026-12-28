@@ -35,6 +35,7 @@ import {
   btnPrimaryCls,
   btnSecondaryCls,
   inputCls,
+  inputCompactCls,
   labelCls,
 } from './components/FlowbiteUI';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
@@ -57,6 +58,7 @@ import type {
   Note,
   OverviewData,
   Semester,
+  Subject,
   ToastMessage,
   UE,
 } from './types';
@@ -84,6 +86,7 @@ export default function App() {
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
 
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
@@ -157,6 +160,7 @@ export default function App() {
         setOverview(res.overview);
         setNotes(res.notes);
         setDocuments(res.documents);
+        setSubjects(res.subjects);
         setExpandedSemesters((prev) => {
           const next = { ...prev };
           for (const s of res.overview.semesters) {
@@ -188,6 +192,7 @@ export default function App() {
         setOverview(null);
         setNotes([]);
         setDocuments([]);
+        setSubjects([]);
         setExpandedSemesters({});
       }
     });
@@ -209,6 +214,7 @@ export default function App() {
     setOverview(null);
     setNotes([]);
     setDocuments([]);
+    setSubjects([]);
     setRoute({ view: 'dashboard' });
   };
 
@@ -242,6 +248,7 @@ export default function App() {
         setOverview(res.overview);
         setNotes(res.notes);
         setDocuments(res.documents);
+        setSubjects(res.subjects);
       })
       .catch(() => undefined);
   };
@@ -271,6 +278,21 @@ export default function App() {
 
   const handleDocDeleted = (docId: string) => {
     setDocuments((prev) => prev.filter((d) => d.id !== docId));
+    refreshOverviewSilent();
+  };
+
+  const handleSubjectCreated = (subj: Subject) => {
+    setSubjects((prev) => [...prev, subj]);
+    refreshOverviewSilent();
+  };
+
+  const handleSubjectUpdated = (subj: Subject) => {
+    setSubjects((prev) => prev.map((s) => (s.id === subj.id ? subj : s)));
+    refreshOverviewSilent();
+  };
+
+  const handleSubjectDeleted = (subjectId: string) => {
+    setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
     refreshOverviewSilent();
   };
 
@@ -389,6 +411,7 @@ export default function App() {
       setExpandedSemesters({});
       setNotes([]);
       setDocuments([]);
+      setSubjects([]);
       setOverview((prev) =>
         prev
           ? {
@@ -396,7 +419,7 @@ export default function App() {
               semesters: [],
               ues: [],
               recentNotes: [],
-              counts: { ...prev.counts, semesters: 0, ues: 0, notes: 0, documents: 0 },
+              counts: { ...prev.counts, semesters: 0, ues: 0, notes: 0, documents: 0, subjects: 0 },
             }
           : prev
       );
@@ -478,7 +501,7 @@ export default function App() {
           prev
             ? {
                 ...prev,
-                ues: [...prev.ues, { ...created, note_count: 0, doc_count: 0 }],
+                ues: [...prev.ues, { ...created, note_count: 0, doc_count: 0, subject_count: 0 }],
                 counts: { ...prev.counts, ues: prev.counts.ues + 1 },
               }
             : prev
@@ -906,11 +929,15 @@ export default function App() {
               semesters={overview.semesters}
               notes={notes}
               documents={documents}
+              subjects={subjects}
               globalSearch={globalSearch}
               onOpenNote={openExistingNote}
               onNewNote={openNewNote}
               onOpenDocument={setActiveDoc}
               onDocumentCreated={handleDocCreated}
+              onSubjectCreated={handleSubjectCreated}
+              onSubjectUpdated={handleSubjectUpdated}
+              onSubjectDeleted={handleSubjectDeleted}
               onEditUe={openEditUe}
               onUeDeleted={async () => {
                 setRoute({ view: 'dashboard' });
@@ -971,8 +998,34 @@ export default function App() {
         }}
         title={editingSem ? 'Modifier le semestre' : 'Ajouter un semestre'}
         subtitle="Créez une période académique (ex. Semestre 1, Semestre 2) dans laquelle vous rangerez vos UE."
+        footer={
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSemModalOpen(false);
+                setEditingSem(null);
+              }}
+              className={`${btnSecondaryCls} w-full sm:w-auto`}
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              form="semester-form"
+              disabled={savingSem}
+              className={`${btnPrimaryCls} w-full sm:w-auto`}
+            >
+              {savingSem
+                ? 'Enregistrement…'
+                : editingSem
+                  ? 'Mettre à jour le semestre'
+                  : 'Créer le semestre'}
+            </button>
+          </div>
+        }
       >
-        <form id="semester-form" onSubmit={handleSaveSemester} autoComplete="off" className="space-y-4">
+        <form id="semester-form" onSubmit={handleSaveSemester} autoComplete="off" className="space-y-3.5">
           <div>
             <label htmlFor="sem-title" className={labelCls}>
               Nom du semestre
@@ -1029,27 +1082,8 @@ export default function App() {
               rows={2}
               value={semForm.description}
               onChange={(e) => setSemForm({ ...semForm, description: e.target.value })}
-              className={inputCls}
+              className={`${inputCls} resize-none`}
             />
-          </div>
-          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setSemModalOpen(false);
-                setEditingSem(null);
-              }}
-              className={`${btnSecondaryCls} w-full sm:w-auto`}
-            >
-              Annuler
-            </button>
-            <button type="submit" disabled={savingSem} className={`${btnPrimaryCls} w-full sm:w-auto`}>
-              {savingSem
-                ? 'Enregistrement…'
-                : editingSem
-                  ? 'Mettre à jour le semestre'
-                  : 'Créer le semestre'}
-            </button>
           </div>
         </form>
       </Modal>
@@ -1064,12 +1098,8 @@ export default function App() {
         }}
         title={editingUe ? 'Modifier l’unité d’enseignement' : 'Ajouter une UE'}
         subtitle="Rattachez une unité d’enseignement et sa matière à un semestre existant."
-      >
-        {(overview?.semesters.length ?? 0) === 0 && !editingUe ? (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Vous devez d’abord créer un semestre avant de pouvoir y ajouter une unité d’enseignement.
-            </p>
+        footer={
+          (overview?.semesters.length ?? 0) === 0 && !editingUe ? (
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
               <button
                 type="button"
@@ -1086,9 +1116,40 @@ export default function App() {
                 Créer un semestre
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setUeModalOpen(false);
+                  setEditingUe(null);
+                }}
+                className={`${btnSecondaryCls} w-full sm:w-auto`}
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                form="ue-form"
+                disabled={savingUe}
+                className={`${btnPrimaryCls} w-full sm:w-auto`}
+              >
+                {savingUe
+                  ? 'Enregistrement…'
+                  : editingUe
+                    ? 'Mettre à jour l’UE'
+                    : 'Ajouter l’UE'}
+              </button>
+            </div>
+          )
+        }
+      >
+        {(overview?.semesters.length ?? 0) === 0 && !editingUe ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Vous devez d’abord créer un semestre avant de pouvoir y ajouter une unité d’enseignement.
+          </p>
         ) : (
-          <form id="ue-form" onSubmit={handleSaveUe} autoComplete="off" className="space-y-4">
+          <form id="ue-form" onSubmit={handleSaveUe} autoComplete="off" className="space-y-3">
             <div>
               <label htmlFor="ue-sem" className={labelCls}>
                 Semestre de rattachement
@@ -1099,7 +1160,7 @@ export default function App() {
                 disabled={Boolean(editingUe)}
                 value={ueForm.semester_id}
                 onChange={(e) => setUeForm({ ...ueForm, semester_id: e.target.value })}
-                className={inputCls}
+                className={inputCompactCls}
                 required
               >
                 {(overview?.semesters ?? []).map((s) => (
@@ -1122,7 +1183,7 @@ export default function App() {
                 value={ueForm.title}
                 onChange={(e) => setUeForm({ ...ueForm, title: e.target.value })}
                 placeholder="Ex. Intelligence Artificielle Appliquée"
-                className={inputCls}
+                className={inputCompactCls}
                 required
               />
             </div>
@@ -1138,7 +1199,7 @@ export default function App() {
                   value={ueForm.subject}
                   onChange={(e) => setUeForm({ ...ueForm, subject: e.target.value })}
                   placeholder="Ex. Algorithmique"
-                  className={inputCls}
+                  className={inputCompactCls}
                 />
               </div>
               <div>
@@ -1152,7 +1213,7 @@ export default function App() {
                   value={ueForm.professor}
                   onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
                   placeholder="Ex. Dr. Ndiaye"
-                  className={inputCls}
+                  className={inputCompactCls}
                 />
               </div>
             </div>
@@ -1168,7 +1229,7 @@ export default function App() {
                   value={ueForm.code}
                   onChange={(e) => setUeForm({ ...ueForm, code: e.target.value })}
                   placeholder="Ex. UE-101"
-                  className={inputCls}
+                  className={inputCompactCls}
                   required
                 />
               </div>
@@ -1184,7 +1245,7 @@ export default function App() {
                   max={30}
                   value={ueForm.credits}
                   onChange={(e) => setUeForm({ ...ueForm, credits: Number(e.target.value) })}
-                  className={inputCls}
+                  className={inputCompactCls}
                 />
               </div>
             </div>
@@ -1198,27 +1259,8 @@ export default function App() {
                 rows={2}
                 value={ueForm.description}
                 onChange={(e) => setUeForm({ ...ueForm, description: e.target.value })}
-                className={inputCls}
+                className={`${inputCompactCls} resize-none`}
               />
-            </div>
-            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setUeModalOpen(false);
-                  setEditingUe(null);
-                }}
-                className={`${btnSecondaryCls} w-full sm:w-auto`}
-              >
-                Annuler
-              </button>
-              <button type="submit" disabled={savingUe} className={`${btnPrimaryCls} w-full sm:w-auto`}>
-                {savingUe
-                  ? 'Enregistrement…'
-                  : editingUe
-                    ? 'Mettre à jour l’UE'
-                    : 'Ajouter l’UE'}
-              </button>
             </div>
           </form>
         )}
@@ -1227,7 +1269,7 @@ export default function App() {
       <ConfirmModal
         open={Boolean(deletingSem)}
         title="Supprimer ce semestre ?"
-        description={`Le semestre ${deletingSem?.code ?? ''} ainsi que toutes ses unités d’enseignement, notes et documents associés seront définitivement supprimés.`}
+        description={`Le semestre ${deletingSem?.code ?? ''} ainsi que toutes ses unités d’enseignement, matières, notes et documents associés seront définitivement supprimés.`}
         loading={deletingSemLoading}
         onConfirm={handleDeleteSemester}
         onCancel={() => setDeletingSem(null)}
@@ -1236,7 +1278,7 @@ export default function App() {
       <ConfirmModal
         open={Boolean(deletingUe)}
         title="Supprimer cette UE ?"
-        description={`L’unité d’enseignement ${deletingUe?.code ?? ''} (${deletingUe?.title ?? ''}) ainsi que toutes ses notes et documents associés seront définitivement supprimés.`}
+        description={`L’unité d’enseignement ${deletingUe?.code ?? ''} (${deletingUe?.title ?? ''}) ainsi que toutes ses matières, notes et documents associés seront définitivement supprimés.`}
         loading={deletingUeLoading}
         onConfirm={handleDeleteUe}
         onCancel={() => setDeletingUe(null)}
@@ -1245,7 +1287,7 @@ export default function App() {
       <ConfirmModal
         open={confirmClearAllSemesters}
         title="Supprimer tous les semestres et UE ?"
-        description="Tous vos semestres, unités d’enseignement, notes et documents associés seront définitivement supprimés. Ils ne seront pas recréés automatiquement au rechargement."
+        description="Tous vos semestres, unités d’enseignement, matières, notes et documents associés seront définitivement supprimés. Ils ne seront pas recréés automatiquement au rechargement."
         loading={clearingAllSemesters}
         onConfirm={handleClearAllSemesters}
         onCancel={() => setConfirmClearAllSemesters(false)}

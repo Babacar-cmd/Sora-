@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  BookMarked,
   FileText,
   FolderPlus,
   LayoutGrid,
@@ -19,6 +20,7 @@ import {
   btnPrimaryCls,
   btnSecondaryCls,
   inputCls,
+  inputCompactCls,
   labelCls,
 } from './FlowbiteUI';
 import {
@@ -27,9 +29,15 @@ import {
   formatBytes,
   formatFrenchDate,
 } from '../lib/format';
-import { createDocument, deleteUeCascade } from '../lib/firestoreStore';
+import {
+  createDocument,
+  createSubject,
+  deleteSubject,
+  deleteUeCascade,
+  updateSubject,
+} from '../lib/firestoreStore';
 import { parseFirestoreErrorMessage } from '../lib/firebase';
-import type { DocumentItem, Note, Semester, UE } from '../types';
+import type { DocumentItem, Note, Semester, Subject, UE } from '../types';
 
 const FLATLAY_IMAGE = '/src/assets/images/sora_workspace_flatlay_1797852890827.jpg';
 
@@ -41,11 +49,15 @@ interface UeViewProps {
   semesters: Semester[];
   notes: Note[];
   documents: DocumentItem[];
+  subjects: Subject[];
   globalSearch: string;
   onOpenNote: (note: Note) => void;
   onNewNote: (ueId?: string) => void;
   onOpenDocument: (doc: DocumentItem) => void;
   onDocumentCreated: (doc: DocumentItem) => void;
+  onSubjectCreated: (subj: Subject) => void;
+  onSubjectUpdated: (subj: Subject) => void;
+  onSubjectDeleted: (subjectId: string) => void;
   onEditUe?: (ue: UE) => void;
   onUeDeleted?: (ueId: string) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -59,16 +71,22 @@ export function UeView({
   semesters,
   notes,
   documents,
+  subjects,
   globalSearch,
   onOpenNote,
   onNewNote,
   onOpenDocument,
   onDocumentCreated,
+  onSubjectCreated,
+  onSubjectUpdated,
+  onSubjectDeleted,
   onEditUe,
   onUeDeleted,
   onNotify,
 }: UeViewProps) {
-  const [activeTab, setActiveTab] = useState<'notes' | 'docs'>(mode === 'all-docs' ? 'docs' : 'notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'docs' | 'subjects'>(
+    mode === 'all-docs' ? 'docs' : 'notes'
+  );
   const [layout, setLayout] = useState<'grid' | 'table'>('grid');
   const [localSearch, setLocalSearch] = useState('');
   const [docModalOpen, setDocModalOpen] = useState(false);
@@ -81,6 +99,18 @@ export function UeView({
   const [uploading, setUploading] = useState(false);
   const [confirmDeleteUe, setConfirmDeleteUe] = useState(false);
   const [deletingUe, setDeletingUe] = useState(false);
+  const [subjectModalOpen, setSubjectModalOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [savingSubject, setSavingSubject] = useState(false);
+  const [subjectForm, setSubjectForm] = useState({
+    name: '',
+    code: '',
+    professor: '',
+    hours: '',
+    description: '',
+  });
+  const [deletingSubject, setDeletingSubject] = useState<Subject | null>(null);
+  const [deletingSubjectLoading, setDeletingSubjectLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,6 +148,114 @@ export function UeView({
     }
     return list;
   }, [mode, ue, documents, searchQuery]);
+
+  const filteredSubjects = useMemo(() => {
+    if (mode !== 'ue' || !ue) return [];
+    let list = subjects.filter((s) => s.ue_id === ue.id);
+    if (searchQuery) {
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes(searchQuery) ||
+          s.code.toLowerCase().includes(searchQuery) ||
+          s.professor.toLowerCase().includes(searchQuery) ||
+          s.description.toLowerCase().includes(searchQuery)
+      );
+    }
+    return list;
+  }, [mode, ue, subjects, searchQuery]);
+
+  const ueSubjectCount = useMemo(
+    () => (mode === 'ue' && ue ? subjects.filter((s) => s.ue_id === ue.id).length : 0),
+    [mode, ue, subjects]
+  );
+
+  const openCreateSubject = () => {
+    if (!ue) return;
+    setEditingSubject(null);
+    setSubjectForm({ name: '', code: '', professor: '', hours: '', description: '' });
+    setSubjectModalOpen(true);
+  };
+
+  const openEditSubject = (subj: Subject) => {
+    setEditingSubject(subj);
+    setSubjectForm({
+      name: subj.name,
+      code: subj.code,
+      professor: subj.professor,
+      hours: subj.hours > 0 ? String(subj.hours) : '',
+      description: subj.description,
+    });
+    setSubjectModalOpen(true);
+  };
+
+  const handleSaveSubject = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingSubject || !ue) return;
+    if (!subjectForm.name.trim()) {
+      onNotify('Veuillez saisir le nom de la matière.', 'error');
+      return;
+    }
+    const parsedHours = subjectForm.hours.trim() === '' ? 0 : Number(subjectForm.hours);
+    const safeHours = Number.isFinite(parsedHours) ? Math.max(0, Math.min(500, parsedHours)) : 0;
+
+    setSavingSubject(true);
+    try {
+      if (editingSubject) {
+        const updated = await updateSubject(userId, editingSubject.id, {
+          ue_id: editingSubject.ue_id,
+          name: subjectForm.name,
+          code: subjectForm.code,
+          professor: subjectForm.professor,
+          hours: safeHours,
+          description: subjectForm.description,
+          sort_order: editingSubject.sort_order,
+          created_at: editingSubject.created_at,
+        });
+        onSubjectUpdated(updated);
+        onNotify(`Matière « ${updated.name} » mise à jour.`, 'success');
+      } else {
+        const nextOrder = subjects.filter((s) => s.ue_id === ue.id).length + 1;
+        const created = await createSubject(
+          userId,
+          {
+            ue_id: ue.id,
+            name: subjectForm.name,
+            code: subjectForm.code,
+            professor: subjectForm.professor,
+            hours: safeHours,
+            description: subjectForm.description,
+          },
+          nextOrder
+        );
+        onSubjectCreated(created);
+        setActiveTab('subjects');
+        onNotify(`Matière « ${created.name} » ajoutée à ${ue.code}.`, 'success');
+      }
+      setSubjectModalOpen(false);
+      setEditingSubject(null);
+      setSubjectForm({ name: '', code: '', professor: '', hours: '', description: '' });
+    } catch (err) {
+      onNotify(parseFirestoreErrorMessage(err, 'Erreur lors de l’enregistrement.'), 'error');
+    } finally {
+      setSavingSubject(false);
+    }
+  };
+
+  const handleConfirmDeleteSubject = async () => {
+    if (!deletingSubject) return;
+    setDeletingSubjectLoading(true);
+    try {
+      await deleteSubject(userId, deletingSubject.id);
+      const removedId = deletingSubject.id;
+      setDeletingSubject(null);
+      onSubjectDeleted(removedId);
+      onNotify('Matière supprimée.', 'info');
+    } catch (err) {
+      onNotify(parseFirestoreErrorMessage(err, 'Impossible de supprimer cette matière.'), 'error');
+    } finally {
+      setDeletingSubjectLoading(false);
+    }
+  };
 
   const openDocModal = () => {
     const fallbackUeId = ue?.id ?? ues[0]?.id ?? '';
@@ -218,7 +356,7 @@ export function UeView({
         <div className="min-w-0">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             {mode === 'ue' && ue
-              ? `${ue.code}${ue.subject ? ` · ${ue.subject}` : ''} · ${ue.credits} ECTS${ue.professor ? ` · ${ue.professor}` : ''}`
+              ? `${ue.code}${ueSubjectCount > 0 ? ` · ${ueSubjectCount} matière${ueSubjectCount > 1 ? 's' : ''}` : ue.subject ? ` · ${ue.subject}` : ''} · ${ue.credits} ECTS${ue.professor ? ` · ${ue.professor}` : ''}`
               : mode === 'all-notes'
                 ? `${filteredNotes.length} fiche${filteredNotes.length > 1 ? 's' : ''} de cours`
                 : `${filteredDocs.length} ressource${filteredDocs.length > 1 ? 's' : ''} enregistrée${filteredDocs.length > 1 ? 's' : ''}`}
@@ -255,13 +393,44 @@ export function UeView({
               </button>
             </>
           )}
-          {effectiveTab === 'docs' ? (
-            <button type="button" onClick={openDocModal} className={btnPrimaryCls}>
-              <FolderPlus className="w-4 h-4" />
-              <span>Ajouter un document</span>
+          {effectiveTab === 'subjects' ? (
+            <button type="button" onClick={openCreateSubject} className={btnPrimaryCls}>
+              <Plus className="w-4 h-4" />
+              <span>Ajouter une matière</span>
             </button>
+          ) : effectiveTab === 'docs' ? (
+            <>
+              {mode === 'ue' && ue && (
+                <button
+                  type="button"
+                  onClick={openCreateSubject}
+                  title="Ajouter une matière"
+                  aria-label="Ajouter une matière"
+                  className={btnSecondaryCls}
+                >
+                  <BookMarked className="w-4 h-4" />
+                  <span className="hidden sm:inline">Matière</span>
+                </button>
+              )}
+              <button type="button" onClick={openDocModal} className={btnPrimaryCls}>
+                <FolderPlus className="w-4 h-4" />
+                <span>Ajouter un document</span>
+              </button>
+            </>
           ) : (
             <>
+              {mode === 'ue' && ue && (
+                <button
+                  type="button"
+                  onClick={openCreateSubject}
+                  title="Ajouter une matière"
+                  aria-label="Ajouter une matière"
+                  className={btnSecondaryCls}
+                >
+                  <BookMarked className="w-4 h-4" />
+                  <span className="hidden sm:inline">Matière</span>
+                </button>
+              )}
               <button type="button" onClick={openDocModal} className={btnSecondaryCls}>
                 <FolderPlus className="w-4 h-4" />
                 <span className="hidden sm:inline">Document</span>
@@ -279,7 +448,7 @@ export function UeView({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
           {mode === 'ue' && (
-            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit max-w-full shrink-0">
+            <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-fit max-w-full overflow-x-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('notes')}
@@ -302,6 +471,17 @@ export function UeView({
               >
                 Documents ({filteredDocs.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('subjects')}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap tabular-nums ${
+                  activeTab === 'subjects'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Matières ({filteredSubjects.length})
+              </button>
             </div>
           )}
 
@@ -312,7 +492,11 @@ export function UeView({
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
               placeholder={
-                effectiveTab === 'notes' ? 'Filtrer les notes…' : 'Filtrer les documents…'
+                effectiveTab === 'notes'
+                  ? 'Filtrer les notes…'
+                  : effectiveTab === 'subjects'
+                    ? 'Filtrer les matières…'
+                    : 'Filtrer les documents…'
               }
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
             />
@@ -463,6 +647,142 @@ export function UeView({
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap text-right tabular-nums">
                       {formatFrenchDate(note.updated_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : effectiveTab === 'subjects' ? (
+        filteredSubjects.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center">
+            <BookMarked className="w-8 h-8 mx-auto text-slate-400 mb-3" />
+            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              {searchQuery ? 'Aucune matière trouvée' : 'Aucune matière dans cette UE'}
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+              Ajoutez les matières qui composent « {ue?.title ?? 'cette UE'} » avec leur enseignant et leur volume horaire.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setLocalSearch('')}
+                  className={btnSecondaryCls}
+                >
+                  Effacer le filtre
+                </button>
+              )}
+              <button type="button" onClick={openCreateSubject} className={btnPrimaryCls}>
+                <Plus className="w-4 h-4" />
+                <span>Ajouter une matière</span>
+              </button>
+            </div>
+          </div>
+        ) : layout === 'grid' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
+            {filteredSubjects.map((subj) => (
+              <div
+                key={subj.id}
+                className="group relative p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-600/50 dark:hover:border-blue-500/50 transition-colors flex flex-col justify-between gap-4 min-h-[148px]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-mono font-medium text-blue-700 dark:text-blue-400 tabular-nums">
+                      {subj.code || ue?.code || 'MAT'}
+                    </span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditSubject(subj)}
+                        title={`Modifier ${subj.name}`}
+                        aria-label={`Modifier ${subj.name}`}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingSubject(subj)}
+                        title={`Supprimer ${subj.name}`}
+                        aria-label={`Supprimer ${subj.name}`}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <h3 className="mt-1.5 font-display text-base font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                    {subj.name}
+                  </h3>
+                  {subj.description && (
+                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                      {subj.description}
+                    </p>
+                  )}
+                </div>
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="truncate">{subj.professor || 'Enseignant non précisé'}</span>
+                  {subj.hours > 0 && <span className="shrink-0 font-medium">{subj.hours} h</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <table className="w-full min-w-[560px] text-sm text-left">
+              <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="px-4 py-3">Matière</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Code</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Enseignant(e)</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Volume</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {filteredSubjects.map((subj) => (
+                  <tr
+                    key={subj.id}
+                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                  >
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900 dark:text-white">{subj.name}</p>
+                      {subj.description && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                          {subj.description}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">
+                      {subj.code || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {subj.professor || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap text-right tabular-nums">
+                      {subj.hours > 0 ? `${subj.hours} h` : '—'}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditSubject(subj)}
+                          aria-label={`Modifier ${subj.name}`}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-blue-700 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingSubject(subj)}
+                          aria-label={`Supprimer ${subj.name}`}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-950/40 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -711,10 +1031,140 @@ export function UeView({
         </form>
       </Modal>
 
+      {/* Create / Edit Subject Modal */}
+      <Modal
+        key="subject-modal"
+        open={subjectModalOpen}
+        onClose={() => {
+          setSubjectModalOpen(false);
+          setEditingSubject(null);
+        }}
+        title={editingSubject ? 'Modifier la matière' : 'Ajouter une matière'}
+        subtitle={
+          ue
+            ? `Rattachée à l’UE ${ue.code} — ${ue.title}.`
+            : 'Ajoutez une matière à cette unité d’enseignement.'
+        }
+        footer={
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSubjectModalOpen(false);
+                setEditingSubject(null);
+              }}
+              className={`${btnSecondaryCls} w-full sm:w-auto`}
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              form="subject-form"
+              disabled={savingSubject}
+              className={`${btnPrimaryCls} w-full sm:w-auto`}
+            >
+              {savingSubject
+                ? 'Enregistrement…'
+                : editingSubject
+                  ? 'Mettre à jour'
+                  : 'Ajouter la matière'}
+            </button>
+          </div>
+        }
+      >
+        <form id="subject-form" onSubmit={handleSaveSubject} autoComplete="off" className="space-y-3">
+          <div>
+            <label htmlFor="subj-name" className={labelCls}>
+              Nom de la matière
+            </label>
+            <input
+              id="subj-name"
+              name="subject_name"
+              type="text"
+              value={subjectForm.name}
+              onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
+              placeholder="Ex. Virtualisation et conteneurs"
+              className={inputCompactCls}
+              required
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="subj-code" className={labelCls}>
+                Code (optionnel)
+              </label>
+              <input
+                id="subj-code"
+                name="subject_code"
+                type="text"
+                value={subjectForm.code}
+                onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
+                placeholder="Ex. MAT-01"
+                className={inputCompactCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="subj-hours" className={labelCls}>
+                Volume horaire (h)
+              </label>
+              <input
+                id="subj-hours"
+                name="subject_hours"
+                type="number"
+                min={0}
+                max={500}
+                step="any"
+                value={subjectForm.hours}
+                onChange={(e) => setSubjectForm({ ...subjectForm, hours: e.target.value })}
+                placeholder="Ex. 24"
+                className={inputCompactCls}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="subj-prof" className={labelCls}>
+              Enseignant(e) (optionnel)
+            </label>
+            <input
+              id="subj-prof"
+              name="subject_professor"
+              type="text"
+              value={subjectForm.professor}
+              onChange={(e) => setSubjectForm({ ...subjectForm, professor: e.target.value })}
+              placeholder="Ex. Dr. Diop"
+              className={inputCompactCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="subj-desc" className={labelCls}>
+              Programme / remarques (optionnel)
+            </label>
+            <textarea
+              id="subj-desc"
+              name="subject_description"
+              rows={2}
+              value={subjectForm.description}
+              onChange={(e) => setSubjectForm({ ...subjectForm, description: e.target.value })}
+              placeholder="Objectifs du cours, modalités d’examen…"
+              className={`${inputCompactCls} resize-none`}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deletingSubject)}
+        title="Supprimer cette matière ?"
+        description={`La matière « ${deletingSubject?.name ?? ''} » sera définitivement supprimée de cette UE.`}
+        loading={deletingSubjectLoading}
+        onConfirm={handleConfirmDeleteSubject}
+        onCancel={() => setDeletingSubject(null)}
+      />
+
       <ConfirmModal
         open={confirmDeleteUe}
         title="Supprimer cette unité d’enseignement ?"
-        description={`Toutes les notes et documents associés à « ${ue?.title ?? ''} » seront définitivement supprimés.`}
+        description={`Toutes les matières, notes et documents associés à « ${ue?.title ?? ''} » seront définitivement supprimés.`}
         loading={deletingUe}
         onConfirm={handleDeleteUe}
         onCancel={() => setConfirmDeleteUe(false)}

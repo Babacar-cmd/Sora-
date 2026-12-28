@@ -24,6 +24,19 @@ export interface UE {
   created_at: string;
   note_count?: number;
   doc_count?: number;
+  subject_count?: number;
+}
+
+export interface Subject {
+  id: string;
+  ue_id: string;
+  name: string;
+  code: string;
+  professor: string;
+  hours: number;
+  description: string;
+  sort_order: number;
+  created_at: string;
 }
 
 export interface Note {
@@ -122,6 +135,7 @@ export interface OverviewData {
     ues: number;
     notes: number;
     documents: number;
+    subjects?: number;
     savedVideos: number;
   };
   thesis: {

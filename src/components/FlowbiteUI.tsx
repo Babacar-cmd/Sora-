@@ -11,6 +11,7 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   children: ReactNode;
+  footer?: ReactNode;
   maxWidthClass?: string;
 }
 
@@ -23,12 +24,15 @@ export function Modal({
   title,
   subtitle,
   children,
+  footer,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const id = Symbol('modal');
     modalStack.push(id);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && modalStack[modalStack.length - 1] === id) {
         e.stopPropagation();
@@ -38,6 +42,7 @@ export function Modal({
     window.addEventListener('keydown', onKeyDown);
     return () => {
       modalStack = modalStack.filter((item) => item !== id);
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, onClose]);
@@ -55,15 +60,15 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
+        className={`w-full ${maxWidthClass} bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]`}
       >
-        <div className="flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="shrink-0 flex items-start justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
             <h3 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white leading-snug break-words">
               {title}
             </h3>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-snug">{subtitle}</p>
             )}
           </div>
           <button
@@ -75,7 +80,12 @@ export function Modal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
+        <div className="flex-1 min-h-0 px-4 sm:px-6 py-4 overflow-y-auto">{children}</div>
+        {footer && (
+          <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -209,6 +219,9 @@ export function ConfirmModal({
 // Reusable Flowbite-aligned class presets for inputs/buttons
 export const inputCls =
   'block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 outline-none transition-colors';
+
+export const inputCompactCls =
+  'block w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 outline-none transition-colors';
 
 export const labelCls = 'block mb-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300';
 
