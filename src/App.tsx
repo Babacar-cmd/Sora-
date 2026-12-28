@@ -105,6 +105,7 @@ export default function App() {
   // Semester / UE creation modals
   const [semModalOpen, setSemModalOpen] = useState(false);
   const [editingSem, setEditingSem] = useState<Semester | null>(null);
+  const [savingSem, setSavingSem] = useState(false);
   const [semForm, setSemForm] = useState({ code: '', title: '', academic_year: '2026-2027', description: '' });
   const [deletingSem, setDeletingSem] = useState<Semester | null>(null);
   const [deletingSemLoading, setDeletingSemLoading] = useState(false);
@@ -115,6 +116,7 @@ export default function App() {
 
   const [ueModalOpen, setUeModalOpen] = useState(false);
   const [editingUe, setEditingUe] = useState<UE | null>(null);
+  const [savingUe, setSavingUe] = useState(false);
   const [ueForm, setUeForm] = useState({
     semester_id: 0,
     code: '',
@@ -266,12 +268,16 @@ export default function App() {
   };
 
   const openCreateSemester = () => {
+    setUeModalOpen(false);
+    setEditingUe(null);
     setEditingSem(null);
     setSemForm({ code: '', title: '', academic_year: '2026-2027', description: '' });
     setSemModalOpen(true);
   };
 
   const openEditSemester = (sem: Semester) => {
+    setUeModalOpen(false);
+    setEditingUe(null);
     setEditingSem(sem);
     setSemForm({
       code: sem.code,
@@ -284,6 +290,8 @@ export default function App() {
 
   const handleSaveSemester = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingSem) return;
+    setSavingSem(true);
     try {
       if (editingSem) {
         const updated = await apiFetch<Semester>(`/api/semesters/${editingSem.id}`, {
@@ -327,6 +335,8 @@ export default function App() {
       await loadWorkspace();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+    } finally {
+      setSavingSem(false);
     }
   };
 
@@ -397,12 +407,26 @@ export default function App() {
   };
 
   const openCreateUe = (semesterId: number) => {
+    setSemModalOpen(false);
+    setEditingSem(null);
     setEditingUe(null);
-    setUeForm({ semester_id: semesterId, code: '', title: '', subject: '', professor: '', credits: 4, description: '' });
+    const validSemId =
+      semesterId || overview?.semesters[0]?.id || 0;
+    setUeForm({
+      semester_id: validSemId,
+      code: '',
+      title: '',
+      subject: '',
+      professor: '',
+      credits: 4,
+      description: '',
+    });
     setUeModalOpen(true);
   };
 
   const openEditUe = (ue: UE) => {
+    setSemModalOpen(false);
+    setEditingSem(null);
     setEditingUe(ue);
     setUeForm({
       semester_id: ue.semester_id,
@@ -418,6 +442,12 @@ export default function App() {
 
   const handleSaveUe = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingUe) return;
+    if (!editingUe && !ueForm.semester_id) {
+      notify('Veuillez d’abord sélectionner ou créer un semestre.', 'error');
+      return;
+    }
+    setSavingUe(true);
     try {
       if (editingUe) {
         await apiFetch<UE>(`/api/ues/${editingUe.id}`, {
@@ -434,9 +464,21 @@ export default function App() {
         notify(`Unité ${created.code} créée.`, 'success');
       }
       setUeModalOpen(false);
+      setEditingUe(null);
+      setUeForm({
+        semester_id: 0,
+        code: '',
+        title: '',
+        subject: '',
+        professor: '',
+        credits: 4,
+        description: '',
+      });
       await loadWorkspace();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Erreur d’enregistrement.', 'error');
+    } finally {
+      setSavingUe(false);
     }
   };
 
@@ -893,27 +935,45 @@ export default function App() {
         onNotify={notify}
       />
 
-      {/* Create / Edit Semester Modal */}
+      {/* Create / Edit Semester Modal — strictly for semesters */}
       <Modal
+        key="semester-modal"
         open={semModalOpen}
         onClose={() => {
           setSemModalOpen(false);
           setEditingSem(null);
         }}
-        title={editingSem ? 'Modifier le semestre' : 'Nouveau semestre'}
+        title={editingSem ? 'Modifier le semestre' : 'Ajouter un semestre'}
+        subtitle="Créez une période académique (ex. Semestre 1, Semestre 2) dans laquelle vous rangerez vos UE."
       >
-        <form onSubmit={handleSaveSemester} className="space-y-4">
+        <form id="semester-form" onSubmit={handleSaveSemester} autoComplete="off" className="space-y-4">
+          <div>
+            <label htmlFor="sem-title" className={labelCls}>
+              Nom du semestre
+            </label>
+            <input
+              id="sem-title"
+              name="semester_title"
+              type="text"
+              value={semForm.title}
+              onChange={(e) => setSemForm({ ...semForm, title: e.target.value })}
+              placeholder="Ex. Semestre 1 — Informatique"
+              className={inputCls}
+              required
+            />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="sem-code" className={labelCls}>
-                Code
+                Code du semestre
               </label>
               <input
                 id="sem-code"
+                name="semester_code"
                 type="text"
                 value={semForm.code}
                 onChange={(e) => setSemForm({ ...semForm, code: e.target.value })}
-                placeholder="Ex. S3"
+                placeholder="Ex. S1"
                 className={inputCls}
                 required
               />
@@ -924,33 +984,22 @@ export default function App() {
               </label>
               <input
                 id="sem-year"
+                name="semester_academic_year"
                 type="text"
                 value={semForm.academic_year}
                 onChange={(e) => setSemForm({ ...semForm, academic_year: e.target.value })}
+                placeholder="Ex. 2026-2027"
                 className={inputCls}
               />
             </div>
           </div>
           <div>
-            <label htmlFor="sem-title" className={labelCls}>
-              Intitulé
-            </label>
-            <input
-              id="sem-title"
-              type="text"
-              value={semForm.title}
-              onChange={(e) => setSemForm({ ...semForm, title: e.target.value })}
-              placeholder="Ex. Semestre 3 — Spécialisation"
-              className={inputCls}
-              required
-            />
-          </div>
-          <div>
             <label htmlFor="sem-desc" className={labelCls}>
-              Description (optionnel)
+              Objectifs ou remarques (optionnel)
             </label>
             <textarea
               id="sem-desc"
+              name="semester_description"
               rows={2}
               value={semForm.description}
               onChange={(e) => setSemForm({ ...semForm, description: e.target.value })}
@@ -968,133 +1017,185 @@ export default function App() {
             >
               Annuler
             </button>
-            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
-              {editingSem ? 'Enregistrer' : 'Créer'}
+            <button type="submit" disabled={savingSem} className={`${btnPrimaryCls} w-full sm:w-auto`}>
+              {savingSem
+                ? 'Enregistrement…'
+                : editingSem
+                  ? 'Mettre à jour le semestre'
+                  : 'Créer le semestre'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* Create/Edit UE Modal */}
+      {/* Create / Edit UE Modal — strictly for UEs & subjects */}
       <Modal
+        key="ue-modal"
         open={ueModalOpen}
-        onClose={() => setUeModalOpen(false)}
-        title={editingUe ? 'Modifier l’unité d’enseignement' : 'Nouvelle unité d’enseignement'}
+        onClose={() => {
+          setUeModalOpen(false);
+          setEditingUe(null);
+        }}
+        title={editingUe ? 'Modifier l’unité d’enseignement' : 'Ajouter une UE'}
+        subtitle="Rattachez une unité d’enseignement et sa matière à un semestre existant."
       >
-        <form onSubmit={handleSaveUe} className="space-y-4">
-          <div>
-            <label htmlFor="ue-sem" className={labelCls}>
-              Semestre
-            </label>
-            <select
-              id="ue-sem"
-              disabled={Boolean(editingUe)}
-              value={ueForm.semester_id}
-              onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
-              className={inputCls}
-              required
-            >
-              {(overview?.semesters ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title && s.title.trim().toLowerCase() !== s.code.trim().toLowerCase()
-                    ? `${s.code} — ${s.title}`
-                    : s.code}
-                </option>
-              ))}
-            </select>
+        {(overview?.semesters.length ?? 0) === 0 && !editingUe ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              Vous devez d’abord créer un semestre avant de pouvoir y ajouter une unité d’enseignement.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setUeModalOpen(false)}
+                className={`${btnSecondaryCls} w-full sm:w-auto`}
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={openCreateSemester}
+                className={`${btnPrimaryCls} w-full sm:w-auto`}
+              >
+                Créer un semestre
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ) : (
+          <form id="ue-form" onSubmit={handleSaveUe} autoComplete="off" className="space-y-4">
             <div>
-              <label htmlFor="ue-code" className={labelCls}>
-                Code
+              <label htmlFor="ue-sem" className={labelCls}>
+                Semestre de rattachement
+              </label>
+              <select
+                id="ue-sem"
+                name="ue_semester_id"
+                disabled={Boolean(editingUe)}
+                value={ueForm.semester_id}
+                onChange={(e) => setUeForm({ ...ueForm, semester_id: Number(e.target.value) })}
+                className={inputCls}
+                required
+              >
+                {(overview?.semesters ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title && s.title.trim().toLowerCase() !== s.code.trim().toLowerCase()
+                      ? `${s.code} — ${s.title}`
+                      : s.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ue-title" className={labelCls}>
+                Intitulé de l’UE
               </label>
               <input
-                id="ue-code"
+                id="ue-title"
+                name="ue_title"
                 type="text"
-                value={ueForm.code}
-                onChange={(e) => setUeForm({ ...ueForm, code: e.target.value })}
-                placeholder="Ex. UE-301"
+                value={ueForm.title}
+                onChange={(e) => setUeForm({ ...ueForm, title: e.target.value })}
+                placeholder="Ex. Intelligence Artificielle Appliquée"
                 className={inputCls}
                 required
               />
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ue-subject" className={labelCls}>
+                  Matière
+                </label>
+                <input
+                  id="ue-subject"
+                  name="ue_subject"
+                  type="text"
+                  value={ueForm.subject}
+                  onChange={(e) => setUeForm({ ...ueForm, subject: e.target.value })}
+                  placeholder="Ex. Algorithmique"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label htmlFor="ue-prof" className={labelCls}>
+                  Enseignant(e)
+                </label>
+                <input
+                  id="ue-prof"
+                  name="ue_professor"
+                  type="text"
+                  value={ueForm.professor}
+                  onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
+                  placeholder="Ex. Dr. Ndiaye"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ue-code" className={labelCls}>
+                  Code de l’UE
+                </label>
+                <input
+                  id="ue-code"
+                  name="ue_code"
+                  type="text"
+                  value={ueForm.code}
+                  onChange={(e) => setUeForm({ ...ueForm, code: e.target.value })}
+                  placeholder="Ex. UE-101"
+                  className={inputCls}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="ue-ects" className={labelCls}>
+                  Crédits ECTS
+                </label>
+                <input
+                  id="ue-ects"
+                  name="ue_credits"
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={ueForm.credits}
+                  onChange={(e) => setUeForm({ ...ueForm, credits: Number(e.target.value) })}
+                  className={inputCls}
+                />
+              </div>
+            </div>
             <div>
-              <label htmlFor="ue-ects" className={labelCls}>
-                Crédits ECTS
+              <label htmlFor="ue-desc" className={labelCls}>
+                Programme / notes sur l’UE (optionnel)
               </label>
-              <input
-                id="ue-ects"
-                type="number"
-                min={0}
-                max={30}
-                value={ueForm.credits}
-                onChange={(e) => setUeForm({ ...ueForm, credits: Number(e.target.value) })}
+              <textarea
+                id="ue-desc"
+                name="ue_description"
+                rows={2}
+                value={ueForm.description}
+                onChange={(e) => setUeForm({ ...ueForm, description: e.target.value })}
                 className={inputCls}
               />
             </div>
-          </div>
-          <div>
-            <label htmlFor="ue-title" className={labelCls}>
-              Intitulé de l’UE
-            </label>
-            <input
-              id="ue-title"
-              type="text"
-              value={ueForm.title}
-              onChange={(e) => setUeForm({ ...ueForm, title: e.target.value })}
-              placeholder="Ex. Intelligence Artificielle Appliquée"
-              className={inputCls}
-              required
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="ue-subject" className={labelCls}>
-                Matière
-              </label>
-              <input
-                id="ue-subject"
-                type="text"
-                value={ueForm.subject}
-                onChange={(e) => setUeForm({ ...ueForm, subject: e.target.value })}
-                placeholder="Ex. Algorithmique"
-                className={inputCls}
-              />
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setUeModalOpen(false);
+                  setEditingUe(null);
+                }}
+                className={`${btnSecondaryCls} w-full sm:w-auto`}
+              >
+                Annuler
+              </button>
+              <button type="submit" disabled={savingUe} className={`${btnPrimaryCls} w-full sm:w-auto`}>
+                {savingUe
+                  ? 'Enregistrement…'
+                  : editingUe
+                    ? 'Mettre à jour l’UE'
+                    : 'Ajouter l’UE'}
+              </button>
             </div>
-            <div>
-              <label htmlFor="ue-prof" className={labelCls}>
-                Enseignant(e)
-              </label>
-              <input
-                id="ue-prof"
-                type="text"
-                value={ueForm.professor}
-                onChange={(e) => setUeForm({ ...ueForm, professor: e.target.value })}
-                className={inputCls}
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="ue-desc" className={labelCls}>
-              Description (optionnel)
-            </label>
-            <textarea
-              id="ue-desc"
-              rows={2}
-              value={ueForm.description}
-              onChange={(e) => setUeForm({ ...ueForm, description: e.target.value })}
-              className={inputCls}
-            />
-          </div>
-          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
-            <button type="button" onClick={() => setUeModalOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
-              Annuler
-            </button>
-            <button type="submit" className={`${btnPrimaryCls} w-full sm:w-auto`}>
-              Enregistrer
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
       </Modal>
 
       <ConfirmModal
