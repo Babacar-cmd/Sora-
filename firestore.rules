@@ -108,7 +108,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function hasValidNoteSubject(userId, data) {
+    function hasValidOptionalSubject(userId, data) {
       return !('subjectId' in data)
         || data.subjectId == ''
         || (
@@ -119,11 +119,12 @@ service cloud.firestore {
 
     function isValidDocumentItem(data, userId) {
       return data.keys().hasAll(['ownerId', 'ueId', 'title', 'docType', 'fileName', 'mimeType', 'fileSize', 'externalUrl', 'description', 'hasLocalFile', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'ueId', 'title', 'docType', 'fileName', 'mimeType', 'fileSize', 'externalUrl', 'description', 'hasLocalFile', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ueId', 'subjectId', 'title', 'docType', 'fileName', 'mimeType', 'fileSize', 'externalUrl', 'description', 'hasLocalFile', 'createdAt', 'updatedAt'])
         && data.ownerId is string
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && isValidId(data.ueId)
+        && (!('subjectId' in data) || data.subjectId == '' || isValidId(data.subjectId))
         && isStr(data.title, 1, 180)
         && data.docType in ['pdf', 'image', 'pptx', 'docx', 'texte', 'lien', 'fichier']
         && isStr(data.fileName, 0, 200)
@@ -307,7 +308,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId))
-          && hasValidNoteSubject(userId, incoming());
+          && hasValidOptionalSubject(userId, incoming());
         allow update: if isVerifiedOwner(userId)
           && isValidId(noteId)
           && isValidNote(incoming(), userId)
@@ -316,7 +317,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['ueId', 'subjectId', 'title', 'content', 'isPinned', 'updatedAt'])
           && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId))
-          && hasValidNoteSubject(userId, incoming());
+          && hasValidOptionalSubject(userId, incoming());
         allow delete: if isValidId(noteId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
       }
 
@@ -329,14 +330,16 @@ service cloud.firestore {
           && isValidDocumentItem(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId));
+          && exists(/databases/$(database)/documents/users/$(userId)/ues/$(incoming().ueId))
+          && hasValidOptionalSubject(userId, incoming());
         allow update: if isVerifiedOwner(userId)
           && isValidId(documentId)
           && isValidDocumentItem(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'externalUrl', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'externalUrl', 'subjectId', 'updatedAt'])
+          && hasValidOptionalSubject(userId, incoming());
         allow delete: if isValidId(documentId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
       }
 

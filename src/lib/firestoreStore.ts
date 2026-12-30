@@ -249,14 +249,18 @@ function mapDocument(
   id: string,
   d: Record<string, unknown>,
   ueMap?: Map<string, UE>,
-  semMap?: Map<string, Semester>
+  semMap?: Map<string, Semester>,
+  subjectMap?: Map<string, Subject>
 ): DocumentItem {
   const ueId = String(d.ueId ?? '');
+  const subjectId = String(d.subjectId ?? '');
   const ue = ueMap?.get(ueId);
   const sem = ue ? semMap?.get(ue.semester_id) : undefined;
+  const subj = subjectId ? subjectMap?.get(subjectId) : undefined;
   return {
     id,
     ue_id: ueId,
+    subject_id: subj ? subjectId : '',
     title: String(d.title ?? ''),
     doc_type: String(d.docType ?? 'fichier'),
     file_name: String(d.fileName ?? ''),
@@ -268,6 +272,8 @@ function mapDocument(
     created_at: tsToIso(d.createdAt),
     ue_code: ue?.code,
     ue_title: ue?.title,
+    subject_name: subj?.name,
+    subject_code: subj?.code,
     semester_id: sem?.id,
     semester_code: sem?.code,
   };
@@ -386,25 +392,32 @@ export async function loadWorkspaceData(uid: string): Promise<{
       });
 
     const documents = docSnap.docs
-      .map((d) => mapDocument(d.id, d.data(), ueMap, semMap))
+      .map((d) => mapDocument(d.id, d.data(), ueMap, semMap, subjectMap))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
     const noteCountByUe = new Map<string, number>();
     const docCountByUe = new Map<string, number>();
     const subjectCountByUe = new Map<string, number>();
     const noteCountBySubject = new Map<string, number>();
+    const docCountBySubject = new Map<string, number>();
     for (const n of notes) {
       noteCountByUe.set(n.ue_id, (noteCountByUe.get(n.ue_id) ?? 0) + 1);
       if (n.subject_id) {
         noteCountBySubject.set(n.subject_id, (noteCountBySubject.get(n.subject_id) ?? 0) + 1);
       }
     }
-    for (const d of documents) docCountByUe.set(d.ue_id, (docCountByUe.get(d.ue_id) ?? 0) + 1);
+    for (const d of documents) {
+      docCountByUe.set(d.ue_id, (docCountByUe.get(d.ue_id) ?? 0) + 1);
+      if (d.subject_id) {
+        docCountBySubject.set(d.subject_id, (docCountBySubject.get(d.subject_id) ?? 0) + 1);
+      }
+    }
     for (const s of subjectsRaw) subjectCountByUe.set(s.ue_id, (subjectCountByUe.get(s.ue_id) ?? 0) + 1);
 
     const subjects = subjectsRaw.map((s) => ({
       ...s,
       note_count: noteCountBySubject.get(s.id) ?? 0,
+      doc_count: docCountBySubject.get(s.id) ?? 0,
     }));
 
     const enrichedUes = ues.map((u) => ({
@@ -817,22 +830,28 @@ export async function updateSubject(
 
 export async function deleteSubject(uid: string, id: string): Promise<void> {
   try {
-    const notesSnap = await getDocs(ownedQuery(uid, 'notes'));
-    const noteDocs = notesSnap.docs.filter((d) => String(d.data().subjectId ?? '') === id);
-    for (let i = 0; i < noteDocs.length; i += BATCH_CHUNK_SIZE) {
+    const [notesSnap, docsSnap] = await Promise.all([
+      getDocs(ownedQuery(uid, 'notes')),
+      getDocs(ownedQuery(uid, 'documents')),
+    ]);
+    const refsToDetach = [
+      ...notesSnap.docs.filter((d) => String(d.data().subjectId ?? '') === id).map((d) => d.ref),
+      ...docsSnap.docs.filter((d) => String(d.data().subjectId ?? '') === id).map((d) => d.ref),
+    ];
+    for (let i = 0; i < refsToDetach.length; i += BATCH_CHUNK_SIZE) {
       const batch = writeBatch(db);
-      for (const noteDoc of noteDocs.slice(i, i + BATCH_CHUNK_SIZE)) {
-        batch.update(noteDoc.ref, {
+      for (const ref of refsToDetach.slice(i, i + BATCH_CHUNK_SIZE)) {
+        batch.update(ref, {
           subjectId: '',
           updatedAt: serverTimestamp(),
         });
       }
-      if (i + BATCH_CHUNK_SIZE >= noteDocs.length) {
+      if (i + BATCH_CHUNK_SIZE >= refsToDetach.length) {
         batch.delete(doc(db, 'users', uid, 'subjects', id));
       }
       await batch.commit();
     }
-    if (noteDocs.length === 0) {
+    if (refsToDetach.length === 0) {
       await deleteDoc(doc(db, 'users', uid, 'subjects', id));
     }
   } catch (error) {
@@ -951,15 +970,24 @@ export async function createDocument(
   uid: string,
   input: {
     ue_id: string;
+    subject_id?: string;
     title: string;
     description: string;
     external_url?: string;
     file?: File | null;
   },
-  meta?: { ue_code?: string; ue_title?: string; semester_id?: string; semester_code?: string }
+  meta?: {
+    ue_code?: string;
+    ue_title?: string;
+    subject_name?: string;
+    subject_code?: string;
+    semester_id?: string;
+    semester_code?: string;
+  }
 ): Promise<DocumentItem> {
   const ref = doc(userCol(uid, 'documents'));
   const ueId = clip(input.ue_id, 128);
+  const subjectId = clip(input.subject_id ?? '', 128);
   const title = clip(input.title, 180) || 'Document';
   const description = clip(input.description, 600);
   const file = input.file ?? null;
@@ -982,6 +1010,7 @@ export async function createDocument(
     await setDoc(ref, {
       ownerId: uid,
       ueId,
+      subjectId,
       title,
       docType,
       fileName,
@@ -996,6 +1025,7 @@ export async function createDocument(
     return {
       id: ref.id,
       ue_id: ueId,
+      subject_id: subjectId,
       title,
       doc_type: docType,
       file_name: fileName,

@@ -38,6 +38,7 @@ export interface Subject {
   sort_order: number;
   created_at: string;
   note_count?: number;
+  doc_count?: number;
 }
 
 export interface Note {
@@ -60,6 +61,7 @@ export interface Note {
 export interface DocumentItem {
   id: string;
   ue_id: string;
+  subject_id?: string;
   title: string;
   doc_type: string;
   file_name: string;
@@ -71,6 +73,8 @@ export interface DocumentItem {
   has_file: number;
   ue_code?: string;
   ue_title?: string;
+  subject_name?: string;
+  subject_code?: string;
   semester_id?: string;
   semester_code?: string;
 }

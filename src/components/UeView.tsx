@@ -90,10 +90,12 @@ export function UeView({
   const [layout, setLayout] = useState<'grid' | 'table'>('grid');
   const [localSearch, setLocalSearch] = useState('');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
+  const [selectedDocSubjectFilter, setSelectedDocSubjectFilter] = useState<string>('all');
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [docMode, setDocMode] = useState<'file' | 'link'>('file');
   const [docTitle, setDocTitle] = useState('');
   const [docUeId, setDocUeId] = useState<string>(ue?.id ?? ues[0]?.id ?? '');
+  const [docSubjectId, setDocSubjectId] = useState<string>('');
   const [docUrl, setDocUrl] = useState('');
   const [docDesc, setDocDesc] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -118,6 +120,7 @@ export function UeView({
     setActiveTab(mode === 'all-docs' ? 'docs' : 'notes');
     setLocalSearch('');
     setSelectedSubjectFilter('all');
+    setSelectedDocSubjectFilter('all');
   }, [mode, ue?.id]);
 
   const effectiveTab = mode === 'all-notes' ? 'notes' : mode === 'all-docs' ? 'docs' : activeTab;
@@ -176,19 +179,58 @@ export function UeView({
     [activeFilterSubjectId, ueSubjects]
   );
 
+  const ueDocs = useMemo(
+    () => (mode === 'ue' && ue ? documents.filter((d) => d.ue_id === ue.id) : documents),
+    [mode, ue, documents]
+  );
+
   const filteredDocs = useMemo(() => {
-    let list = mode === 'ue' && ue ? documents.filter((d) => d.ue_id === ue.id) : documents;
+    let list = ueDocs;
+    if (mode === 'ue' && ue && selectedDocSubjectFilter !== 'all') {
+      if (selectedDocSubjectFilter === 'none') {
+        list = list.filter((d) => !d.subject_id);
+      } else {
+        list = list.filter((d) => d.subject_id === selectedDocSubjectFilter);
+      }
+    }
     if (searchQuery) {
       list = list.filter(
         (d) =>
           d.title.toLowerCase().includes(searchQuery) ||
           d.description.toLowerCase().includes(searchQuery) ||
           d.file_name.toLowerCase().includes(searchQuery) ||
-          (d.ue_code ?? '').toLowerCase().includes(searchQuery)
+          (d.ue_code ?? '').toLowerCase().includes(searchQuery) ||
+          (d.subject_name ?? '').toLowerCase().includes(searchQuery)
       );
     }
     return list;
-  }, [mode, ue, documents, searchQuery]);
+  }, [mode, ue, ueDocs, selectedDocSubjectFilter, searchQuery]);
+
+  const docCountForSubject = (subjectId: string) =>
+    documents.filter((d) => d.subject_id === subjectId).length;
+
+  const generalUeDocCount = useMemo(
+    () => (mode === 'ue' && ue ? ueDocs.filter((d) => !d.subject_id).length : 0),
+    [mode, ue, ueDocs]
+  );
+
+  const activeFilterDocSubjectId =
+    mode === 'ue' && selectedDocSubjectFilter !== 'all' && selectedDocSubjectFilter !== 'none'
+      ? selectedDocSubjectFilter
+      : undefined;
+
+  const activeFilterDocSubjectName = useMemo(
+    () =>
+      activeFilterDocSubjectId
+        ? ueSubjects.find((s) => s.id === activeFilterDocSubjectId)?.name
+        : undefined,
+    [activeFilterDocSubjectId, ueSubjects]
+  );
+
+  const docModalSubjects = useMemo(
+    () => subjects.filter((s) => s.ue_id === docUeId),
+    [subjects, docUeId]
+  );
 
   const filteredSubjects = useMemo(() => {
     if (mode !== 'ue' || !ue) return [];
@@ -289,8 +331,11 @@ export function UeView({
       if (selectedSubjectFilter === removedId) {
         setSelectedSubjectFilter('all');
       }
+      if (selectedDocSubjectFilter === removedId) {
+        setSelectedDocSubjectFilter('all');
+      }
       onSubjectDeleted(removedId);
-      onNotify('Matière supprimée. Les notes associées restent dans l’UE.', 'info');
+      onNotify('Matière supprimée. Les notes et documents associés restent dans l’UE.', 'info');
     } catch (err) {
       onNotify(parseFirestoreErrorMessage(err, 'Impossible de supprimer cette matière.'), 'error');
     } finally {
@@ -298,13 +343,19 @@ export function UeView({
     }
   };
 
-  const openDocModal = () => {
+  const openDocModal = (subjectId?: string) => {
     const fallbackUeId = ue?.id ?? ues[0]?.id ?? '';
     if (!fallbackUeId) {
       onNotify('Créez d’abord un semestre et une unité d’enseignement.', 'info');
       return;
     }
+    const candidateSubjId = subjectId ?? activeFilterDocSubjectId ?? '';
+    const validSubj =
+      candidateSubjId && subjects.some((s) => s.id === candidateSubjId && s.ue_id === fallbackUeId)
+        ? candidateSubjId
+        : '';
     setDocUeId(fallbackUeId);
+    setDocSubjectId(validSubj);
     setDocTitle('');
     setDocUrl('');
     setDocDesc('');
@@ -342,10 +393,14 @@ export function UeView({
 
       const targetUe = ues.find((u) => u.id === docUeId);
       const targetSem = targetUe ? semesters.find((s) => s.id === targetUe.semester_id) : undefined;
+      const validSubject = docSubjectId
+        ? subjects.find((s) => s.id === docSubjectId && s.ue_id === docUeId)
+        : undefined;
       const created = await createDocument(
         userId,
         {
           ue_id: docUeId,
+          subject_id: validSubject?.id ?? '',
           title: docTitle.trim(),
           description: docDesc.trim(),
           external_url: docMode === 'link' ? docUrl.trim() : undefined,
@@ -356,6 +411,8 @@ export function UeView({
           ue_title: targetUe?.title,
           semester_id: targetSem?.id,
           semester_code: targetSem?.code,
+          subject_name: validSubject?.name,
+          subject_code: validSubject?.code,
         }
       );
       onDocumentCreated(created);
@@ -453,7 +510,11 @@ export function UeView({
                   <span className="hidden sm:inline">Matière</span>
                 </button>
               )}
-              <button type="button" onClick={openDocModal} className={btnPrimaryCls}>
+              <button
+                type="button"
+                onClick={() => openDocModal(activeFilterDocSubjectId)}
+                className={btnPrimaryCls}
+              >
                 <FolderPlus className="w-4 h-4" />
                 <span>Ajouter un document</span>
               </button>
@@ -472,7 +533,11 @@ export function UeView({
                   <span className="hidden sm:inline">Matière</span>
                 </button>
               )}
-              <button type="button" onClick={openDocModal} className={btnSecondaryCls}>
+              <button
+                type="button"
+                onClick={() => openDocModal(activeFilterDocSubjectId)}
+                className={btnSecondaryCls}
+              >
                 <FolderPlus className="w-4 h-4" />
                 <span className="hidden sm:inline">Document</span>
               </button>
@@ -562,6 +627,25 @@ export function UeView({
               ))}
               {generalUeNoteCount > 0 && (
                 <option value="none">Général sans matière ({generalUeNoteCount})</option>
+              )}
+            </select>
+          )}
+
+          {mode === 'ue' && effectiveTab === 'docs' && ueSubjects.length > 0 && (
+            <select
+              aria-label="Filtrer les documents par matière"
+              value={selectedDocSubjectFilter}
+              onChange={(e) => setSelectedDocSubjectFilter(e.target.value)}
+              className="w-full sm:w-auto sm:max-w-[230px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-blue-600"
+            >
+              <option value="all">Toutes les matières ({ueDocs.length})</option>
+              {ueSubjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({docCountForSubject(s.id)})
+                </option>
+              ))}
+              {generalUeDocCount > 0 && (
+                <option value="none">Général sans matière ({generalUeDocCount})</option>
               )}
             </select>
           )}
@@ -764,10 +848,11 @@ export function UeView({
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
             {filteredSubjects.map((subj) => {
               const count = noteCountForSubject(subj.id);
+              const docCount = docCountForSubject(subj.id);
               return (
                 <div
                   key={subj.id}
-                  className="group relative p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-600/50 dark:hover:border-blue-500/50 transition-colors flex flex-col justify-between gap-4 min-h-[168px]"
+                  className="group relative p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-600/50 dark:hover:border-blue-500/50 transition-colors flex flex-col justify-between gap-4 min-h-[188px]"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -808,25 +893,48 @@ export function UeView({
                       </p>
                     )}
                   </div>
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs tabular-nums">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSubjectFilter(subj.id);
-                        setActiveTab('notes');
-                      }}
-                      className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors whitespace-nowrap"
-                    >
-                      {count} note{count > 1 ? 's' : ''}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNewNote(ue?.id, subj.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Nouvelle note</span>
-                    </button>
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs tabular-nums">
+                    <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSubjectFilter(subj.id);
+                          setActiveTab('notes');
+                        }}
+                        className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors whitespace-nowrap"
+                      >
+                        {count} note{count > 1 ? 's' : ''}
+                      </button>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedDocSubjectFilter(subj.id);
+                          setActiveTab('docs');
+                        }}
+                        className="text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 font-medium transition-colors whitespace-nowrap"
+                      >
+                        {docCount} document{docCount > 1 ? 's' : ''}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onNewNote(ue?.id, subj.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Nouvelle note</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openDocModal(subj.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <FolderPlus className="w-3.5 h-3.5" />
+                        <span>Ajouter un document</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -834,7 +942,7 @@ export function UeView({
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <table className="w-full min-w-[640px] text-sm text-left">
+            <table className="w-full min-w-[780px] text-sm text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                 <tr>
                   <th className="px-4 py-3">Matière</th>
@@ -842,12 +950,14 @@ export function UeView({
                   <th className="px-4 py-3 whitespace-nowrap">Enseignant(e)</th>
                   <th className="px-4 py-3 whitespace-nowrap text-right">Volume</th>
                   <th className="px-4 py-3 whitespace-nowrap text-right">Notes</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Documents</th>
                   <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredSubjects.map((subj) => {
                   const count = noteCountForSubject(subj.id);
+                  const docCount = docCountForSubject(subj.id);
                   return (
                     <tr
                       key={subj.id}
@@ -882,6 +992,18 @@ export function UeView({
                           {count} note{count > 1 ? 's' : ''}
                         </button>
                       </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap text-right tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedDocSubjectFilter(subj.id);
+                            setActiveTab('docs');
+                          }}
+                          className="font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          {docCount} doc{docCount > 1 ? 's' : ''}
+                        </button>
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
@@ -893,6 +1015,16 @@ export function UeView({
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Nouvelle note</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDocModal(subj.id)}
+                            title={`Ajouter un document pour ${subj.name}`}
+                            aria-label={`Ajouter un document pour ${subj.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap"
+                          >
+                            <FolderPlus className="w-3.5 h-3.5" />
+                            <span>Ajouter un document</span>
                           </button>
                           <button
                             type="button"
@@ -923,22 +1055,35 @@ export function UeView({
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center">
           <FileText className="w-8 h-8 mx-auto text-slate-400 mb-3" />
           <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-            Aucun document enregistré
+            {activeFilterDocSubjectName
+              ? `Aucun document pour « ${activeFilterDocSubjectName} »`
+              : selectedDocSubjectFilter === 'none'
+                ? 'Aucun document général sans matière'
+                : 'Aucun document enregistré'}
           </h3>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            Importez un support PDF, un diaporama, une image ou ajoutez un lien externe de référence.
+            {activeFilterDocSubjectName
+              ? `Ajoutez un support PDF, un fichier ou un lien externe rattaché à la matière « ${activeFilterDocSubjectName} ».`
+              : 'Importez un support PDF, un diaporama, une image ou ajoutez un lien externe de référence.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-            {searchQuery && (
+            {(searchQuery || selectedDocSubjectFilter !== 'all') && (
               <button
                 type="button"
-                onClick={() => setLocalSearch('')}
+                onClick={() => {
+                  setLocalSearch('');
+                  setSelectedDocSubjectFilter('all');
+                }}
                 className={btnSecondaryCls}
               >
-                Effacer le filtre
+                Tout afficher
               </button>
             )}
-            <button type="button" onClick={openDocModal} className={btnPrimaryCls}>
+            <button
+              type="button"
+              onClick={() => openDocModal(activeFilterDocSubjectId)}
+              className={btnPrimaryCls}
+            >
               <FolderPlus className="w-4 h-4" />
               <span>Ajouter un document</span>
             </button>
@@ -955,8 +1100,10 @@ export function UeView({
             >
               <div>
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  <span>
-                    {doc.ue_code} · {docTypeLabel(doc.doc_type)}
+                  <span className="truncate">
+                    {mode !== 'ue' && doc.semester_code ? `${doc.semester_code} · ` : ''}
+                    {doc.ue_code}
+                    {doc.subject_name ? ` · ${doc.subject_name}` : ''} · {docTypeLabel(doc.doc_type)}
                   </span>
                   {doc.has_file ? (
                     <FileText className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
@@ -982,10 +1129,11 @@ export function UeView({
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <table className="w-full min-w-[560px] text-sm text-left">
+          <table className="w-full min-w-[640px] text-sm text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
               <tr>
                 <th className="px-4 py-3">Document</th>
+                <th className="px-4 py-3 whitespace-nowrap">Matière</th>
                 <th className="px-4 py-3 whitespace-nowrap">Type</th>
                 <th className="px-4 py-3 whitespace-nowrap">UE</th>
                 <th className="px-4 py-3 whitespace-nowrap text-right">Taille</th>
@@ -1001,6 +1149,9 @@ export function UeView({
                 >
                   <td className="px-4 py-3 font-medium text-slate-900 dark:text-white line-clamp-1">
                     {doc.title}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-[180px] truncate">
+                    {doc.subject_name || 'Général'}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     {docTypeLabel(doc.doc_type)}
@@ -1027,8 +1178,27 @@ export function UeView({
         onClose={() => setDocModalOpen(false)}
         title="Ajouter un document"
         subtitle="Importez un fichier local (jusqu’à 10 Mo) ou référencez un lien externe synchronisé sur tous vos appareils."
+        footer={
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setDocModalOpen(false)}
+              className={`${btnSecondaryCls} w-full sm:w-auto`}
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              form="document-form"
+              disabled={uploading}
+              className={`${btnPrimaryCls} w-full sm:w-auto`}
+            >
+              {uploading ? 'Importation…' : 'Enregistrer'}
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleAddDocument} className="space-y-4">
+        <form id="document-form" onSubmit={handleAddDocument} className="space-y-3">
           <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 w-full">
             <button
               type="button"
@@ -1064,7 +1234,7 @@ export function UeView({
               value={docTitle}
               onChange={(e) => setDocTitle(e.target.value)}
               placeholder="Ex. Polycopié CM2 — Modèle relationnel"
-              className={inputCls}
+              className={inputCompactCls}
               required
             />
           </div>
@@ -1076,8 +1246,17 @@ export function UeView({
             <select
               id="doc-ue"
               value={docUeId}
-              onChange={(e) => setDocUeId(e.target.value)}
-              className={inputCls}
+              onChange={(e) => {
+                const nextUeId = e.target.value;
+                setDocUeId(nextUeId);
+                if (
+                  docSubjectId &&
+                  !subjects.some((s) => s.id === docSubjectId && s.ue_id === nextUeId)
+                ) {
+                  setDocSubjectId('');
+                }
+              }}
+              className={inputCompactCls}
             >
               {ues.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -1087,13 +1266,35 @@ export function UeView({
             </select>
           </div>
 
+          {docModalSubjects.length > 0 && (
+            <div>
+              <label htmlFor="doc-subject" className={labelCls}>
+                Matière (optionnel)
+              </label>
+              <select
+                id="doc-subject"
+                value={docSubjectId}
+                onChange={(e) => setDocSubjectId(e.target.value)}
+                className={inputCompactCls}
+              >
+                <option value="">Général (toute l’UE)</option>
+                {docModalSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code ? `${s.code} — ` : ''}
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {docMode === 'file' ? (
             <div>
               <label className={labelCls}>Fichier (PDF, Image, DOCX, PPTX, TXT, MD, ZIP)</label>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-blue-600 dark:hover:border-blue-500 p-6 text-center transition-colors"
+                className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-blue-600 dark:hover:border-blue-500 p-5 text-center transition-colors"
               >
                 <Upload className="w-5 h-5 mx-auto text-slate-500 dark:text-slate-400 mb-2" />
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
@@ -1129,7 +1330,7 @@ export function UeView({
                 value={docUrl}
                 onChange={(e) => setDocUrl(e.target.value)}
                 placeholder="https://…"
-                className={inputCls}
+                className={inputCompactCls}
                 required
               />
             </div>
@@ -1145,17 +1346,8 @@ export function UeView({
               value={docDesc}
               onChange={(e) => setDocDesc(e.target.value)}
               placeholder="Résumé rapide du contenu ou consignes de révision…"
-              className={inputCls}
+              className={`${inputCompactCls} resize-none`}
             />
-          </div>
-
-          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3">
-            <button type="button" onClick={() => setDocModalOpen(false)} className={`${btnSecondaryCls} w-full sm:w-auto`}>
-              Annuler
-            </button>
-            <button type="submit" disabled={uploading} className={`${btnPrimaryCls} w-full sm:w-auto`}>
-              {uploading ? 'Importation…' : 'Enregistrer'}
-            </button>
           </div>
         </form>
       </Modal>
@@ -1284,7 +1476,7 @@ export function UeView({
       <ConfirmModal
         open={Boolean(deletingSubject)}
         title="Supprimer cette matière ?"
-        description={`La matière « ${deletingSubject?.name ?? ''} » sera supprimée de cette UE. Les notes qui lui étaient rattachées seront conservées en tant que notes générales de l’UE.`}
+        description={`La matière « ${deletingSubject?.name ?? ''} » sera supprimée de cette UE. Les notes et documents qui lui étaient rattachés seront conservés en tant qu’éléments généraux de l’UE.`}
         loading={deletingSubjectLoading}
         onConfirm={handleConfirmDeleteSubject}
         onCancel={() => setDeletingSubject(null)}

@@ -298,6 +298,13 @@ export default function App() {
           : n
       )
     );
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.subject_id === subj.id
+          ? { ...d, subject_name: subj.name, subject_code: subj.code }
+          : d
+      )
+    );
     refreshOverviewSilent();
   };
 
@@ -308,6 +315,13 @@ export default function App() {
         n.subject_id === subjectId
           ? { ...n, subject_id: '', subject_name: undefined, subject_code: undefined }
           : n
+      )
+    );
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.subject_id === subjectId
+          ? { ...d, subject_id: '', subject_name: undefined, subject_code: undefined }
+          : d
       )
     );
     refreshOverviewSilent();

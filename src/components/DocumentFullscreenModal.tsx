@@ -126,7 +126,8 @@ export function DocumentFullscreenModal({
                   {doc.title}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {doc.ue_code ?? 'UE'} · {docTypeLabel(doc.doc_type)}
+                  {doc.ue_code ?? 'UE'}
+                  {doc.subject_name ? ` · ${doc.subject_name}` : ''} · {docTypeLabel(doc.doc_type)}
                   {doc.file_size > 0 ? ` · ${formatBytes(doc.file_size)}` : ''} · Ajouté le{' '}
                   {formatFrenchDate(doc.created_at)}
                 </p>
@@ -269,12 +270,20 @@ export function DocumentFullscreenModal({
                     </dd>
                   </div>
                 )}
-                <div>
+                <div className={doc.subject_name ? 'pb-2.5 border-b border-slate-100 dark:border-slate-800' : ''}>
                   <dt className="text-xs text-slate-500 dark:text-slate-400">Unité d’enseignement</dt>
                   <dd className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">
                     {doc.ue_code} — {doc.ue_title}
                   </dd>
                 </div>
+                {doc.subject_name && (
+                  <div>
+                    <dt className="text-xs text-slate-500 dark:text-slate-400">Matière</dt>
+                    <dd className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">
+                      {doc.subject_code ? `${doc.subject_code} — ${doc.subject_name}` : doc.subject_name}
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
 
