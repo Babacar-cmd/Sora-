@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   BookMarked,
+  Eye,
   FileText,
   FolderPlus,
   LayoutGrid,
@@ -1120,9 +1121,15 @@ export function UeView({
                   </p>
                 )}
               </div>
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                <span>{formatFrenchDate(doc.created_at)}</span>
-                <span>{doc.has_file ? formatBytes(doc.file_size) : 'Lien externe'}</span>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="truncate">
+                  {formatFrenchDate(doc.created_at)} ·{' '}
+                  {doc.has_file ? formatBytes(doc.file_size) : 'Lien externe'}
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400 shrink-0">
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Voir</span>
+                </span>
               </div>
             </button>
           ))}
@@ -1138,6 +1145,7 @@ export function UeView({
                 <th className="px-4 py-3 whitespace-nowrap">UE</th>
                 <th className="px-4 py-3 whitespace-nowrap text-right">Taille</th>
                 <th className="px-4 py-3 whitespace-nowrap text-right">Date</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">Aperçu</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1164,6 +1172,12 @@ export function UeView({
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap text-right tabular-nums">
                     {formatFrenchDate(doc.created_at)}
+                  </td>
+                  <td className="px-4 py-3 text-xs whitespace-nowrap text-right">
+                    <span className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400">
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Voir</span>
+                    </span>
                   </td>
                 </tr>
               ))}
